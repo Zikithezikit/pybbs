@@ -1,0 +1,21 @@
+# doctest is a single header. It is fetched once and pinned by its SHA-256.
+set(DOCTEST_VERSION "2.5.3")
+set(DOCTEST_SHA256 "cfd518a3ef90f67e1f3ba514df23fb3627437de1a2feeba78cf5062a40021421")
+set(DOCTEST_DIR "${CMAKE_BINARY_DIR}/_deps/doctest-${DOCTEST_VERSION}")
+if(NOT EXISTS "${DOCTEST_DIR}/doctest/doctest.h")
+  file(DOWNLOAD
+    "https://raw.githubusercontent.com/doctest/doctest/v${DOCTEST_VERSION}/doctest/doctest.h"
+    "${DOCTEST_DIR}/doctest/doctest.h"
+    EXPECTED_HASH SHA256=${DOCTEST_SHA256}
+    TLS_VERIFY ON
+  )
+endif()
+
+add_executable(core_tests
+  main.cpp
+  test_blst_adapter.cpp
+  test_selftest.cpp
+)
+target_include_directories(core_tests SYSTEM PRIVATE "${DOCTEST_DIR}")
+target_link_libraries(core_tests PRIVATE pybbs_core pybbs_flags)
+add_test(NAME core_tests COMMAND core_tests)

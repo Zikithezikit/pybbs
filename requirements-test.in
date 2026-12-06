@@ -1,0 +1,11 @@
+# What the test suite needs, and nothing else. The wheel tests install this
+# file. After editing it, regenerate both locks (see requirements-dev.in).
+
+# Build backend and binding generator, the same versions as in pyproject.toml.
+# nanobind is also needed at test time, to regenerate the stub and compare it.
+scikit-build-core==1.1.2
+nanobind==3.1.0
+
+pytest==9.2.0
+pytest-cov==7.1.0
+hypothesis==6.170.29

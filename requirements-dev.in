@@ -1,0 +1,21 @@
+# Everything for working on pybbs: the test requirements plus build tools,
+# linters and analyzers. The package itself has no Python dependencies at
+# run time. After editing either .in file, regenerate the locks with:
+#
+#   uv pip compile --generate-hashes --universal --python-version 3.11 \
+#       requirements-test.in -o requirements-test.txt
+#   uv pip compile --generate-hashes --universal --python-version 3.11 \
+#       requirements-dev.in -o requirements-dev.txt
+
+-r requirements-test.in
+
+build==1.6.1
+ninja==1.13.2
+gcovr==8.9
+
+# Linters and analyzers
+ruff==0.17.6
+mypy==2.4.1
+clang-format==23.1.5
+clang-tidy==23.1.6
+cppcheck==1.5.3
