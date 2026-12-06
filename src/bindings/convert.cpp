@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iterator>
 
+#include "core/limits.hpp"
 #include "core/secure.hpp"
 #include "core/status.hpp"
 #include "errors.hpp"
@@ -59,6 +60,28 @@ std::vector<std::span<const std::uint8_t>> views_of(const std::vector<nanobind::
   std::ranges::transform(messages, std::back_inserter(views),
                          [](const nanobind::bytes& message) { return view(message); });
   return views;
+}
+
+bool read_indexes(const nanobind::list& list, std::vector<std::size_t>& out) {
+  if (list.size() > core::max_messages) {
+    return false;
+  }
+  out.reserve(list.size());
+  for (const nanobind::handle item : list) {
+    if (PyLong_Check(item.ptr()) == 0 || PyBool_Check(item.ptr()) != 0) {
+      throw nanobind::type_error("each disclosed index must be an int");
+    }
+    int overflow = 0;
+    const long long value = PyLong_AsLongLongAndOverflow(item.ptr(), &overflow);
+    if (value == -1 && PyErr_Occurred() != nullptr) {
+      throw nanobind::python_error();
+    }
+    if (overflow != 0 || value < 0) {
+      return false;
+    }
+    out.push_back(static_cast<std::size_t>(value));
+  }
+  return true;
 }
 
 core::Ciphersuite ciphersuite_from_int(const int value) {

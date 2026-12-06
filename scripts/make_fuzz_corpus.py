@@ -38,6 +38,28 @@ def verify_seed(suite_index: int, fixture: dict[str, object]) -> bytes:
     return seed + b"".join(bytes([len(part)]) + part for part in parts)
 
 
+def proof_verify_seed(suite_index: int, fixture: dict[str, object]) -> bytes:
+    """Encode a proof fixture in the input layout of fuzz/fuzz_proof_verify.cpp."""
+    messages = fixture["messages"]
+    indexes = fixture["disclosedIndexes"]
+    if not isinstance(messages, list) or not isinstance(indexes, list):
+        msg = "a proof fixture needs messages and disclosedIndexes"
+        raise TypeError(msg)
+    proof = bytes.fromhex(str(fixture["proof"]))
+    disclosed = [bytes.fromhex(messages[i]) for i in indexes if i < len(messages)]
+    parts = [
+        bytes.fromhex(str(fixture["header"])),
+        bytes.fromhex(str(fixture["presentationHeader"])),
+        *disclosed,
+    ]
+    seed = bytes([suite_index | (len(indexes) << 1)]) + bytes.fromhex(
+        str(fixture["signerPublicKey"])
+    )
+    seed += len(proof).to_bytes(2, "big") + proof
+    seed += b"".join(bytes([len(part)]) + part for part in parts)
+    return seed + bytes(indexes)
+
+
 def fixture_seeds() -> dict[str, set[bytes]]:
     """Collect public keys, signatures and proofs from the fixtures."""
     seeds: dict[str, set[bytes]] = {
@@ -46,6 +68,7 @@ def fixture_seeds() -> dict[str, set[bytes]]:
         "fuzz_octets_to_proof": set(),
         "fuzz_expand_message": set(),
         "fuzz_verify": set(),
+        "fuzz_proof_verify": set(),
     }
     for index, suite in enumerate(SUITES):
         for path in sorted((FIXTURES / suite / "signature").glob("*.json")):
@@ -60,6 +83,7 @@ def fixture_seeds() -> dict[str, set[bytes]]:
         for path in sorted((FIXTURES / suite / "proof").glob("*.json")):
             fixture = load(path)
             seeds["fuzz_octets_to_proof"].add(bytes.fromhex(str(fixture["proof"])))
+            seeds["fuzz_proof_verify"].add(proof_verify_seed(index, fixture))
         h2s = load(FIXTURES / suite / "h2s.json")
         dst = bytes.fromhex(str(h2s["dst"]))
         message = bytes.fromhex(str(h2s["message"]))

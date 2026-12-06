@@ -1,5 +1,6 @@
 #include "blst_adapter.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 
@@ -10,6 +11,11 @@ namespace {
 // Bit length of the group order. Secret scalar multiplications always run
 // over this many bits, whatever the value of the scalar.
 constexpr std::size_t scalar_bits = 255;
+
+// g1_msm_vartime hands blst the elements of a span as one array of blst's
+// own type, so the wrappers must add nothing.
+static_assert(sizeof(Scalar) == sizeof(blst_scalar));
+static_assert(sizeof(G1Affine) == sizeof(blst_p1_affine));
 
 // RFC 9380 section 8.8.1: L = 64 uniform octets for each field element.
 constexpr std::size_t field_element_uniform_size = 64;
@@ -69,6 +75,38 @@ Status scalar_inverse_ct(const Scalar& a, Scalar& out) noexcept {
     return Status::invalid_scalar;
   }
   blst_sk_inverse(&out.value, &a.value);
+  return Status::ok;
+}
+
+Status scalar_sub_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept {
+  if (!blst_sk_check(&a.value) || !blst_sk_check(&b.value)) {
+    return Status::invalid_scalar;
+  }
+  if (!blst_sk_sub_n_check(&out.value, &a.value, &b.value)) {
+    out = Scalar{};
+    return Status::invalid_scalar;
+  }
+  return Status::ok;
+}
+
+Status scalar_mul_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept {
+  if (!blst_sk_check(&a.value) || !blst_sk_check(&b.value)) {
+    return Status::invalid_scalar;
+  }
+  if (!blst_sk_mul_n_check(&out.value, &a.value, &b.value)) {
+    out = Scalar{};
+    return Status::invalid_scalar;
+  }
+  return Status::ok;
+}
+
+Status scalar_equal(const Scalar& a, const Scalar& b, bool& equal) noexcept {
+  equal = false;
+  if (!blst_sk_check(&a.value) || !blst_sk_check(&b.value)) {
+    return Status::invalid_scalar;
+  }
+  // Both are fully reduced, so equal values have equal octets.
+  equal = std::ranges::equal(a.value.b, b.value.b);
   return Status::ok;
 }
 
@@ -256,6 +294,36 @@ Status g1_from_affine(const G1Affine& point, G1& out) noexcept {
     return Status::invalid_point;
   }
   blst_p1_from_affine(&out.value, &point.value);
+  return Status::ok;
+}
+
+std::size_t g1_msm_scratch_size(const std::size_t point_count) noexcept {
+  constexpr std::size_t word_size = sizeof(std::uint64_t);
+  return (blst_p1s_mult_pippenger_scratch_sizeof(point_count) + word_size - 1) / word_size;
+}
+
+Status g1_msm_vartime(const std::span<const G1Affine> points, const std::span<const Scalar> scalars,
+                      const std::span<std::uint64_t> scratch, G1& out) noexcept {
+  if (points.empty() || points.size() != scalars.size()) {
+    return Status::invalid_length;
+  }
+  if (scratch.size() < g1_msm_scratch_size(points.size())) {
+    return Status::buffer_too_small;
+  }
+  if (!std::ranges::all_of(
+          points, [](const G1Affine& point) { return blst_p1_affine_on_curve(&point.value); })) {
+    return Status::invalid_point;
+  }
+  if (!std::ranges::all_of(scalars,
+                           [](const Scalar& scalar) { return blst_sk_check(&scalar.value); })) {
+    return Status::invalid_scalar;
+  }
+  // A null second entry tells blst that the first one starts a contiguous
+  // array, so the spans are passed without arrays of pointers.
+  const std::array<const blst_p1_affine*, 2> point_list{&points.front().value, nullptr};
+  const std::array<const std::uint8_t*, 2> scalar_list{&scalars.front().value.b[0], nullptr};
+  blst_p1s_mult_pippenger(&out.value, point_list.data(), points.size(), scalar_list.data(),
+                          scalar_bits, scratch.data());
   return Status::ok;
 }
 

@@ -1,9 +1,14 @@
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 #include <doctest/doctest.h>
 
 #include "core/blst_adapter.hpp"
+#include "core/limits.hpp"
 
 using namespace pybbs::core;
 
@@ -19,6 +24,40 @@ std::array<std::uint8_t, scalar_size> order_plus(const int delta) {
   auto bytes = group_order;
   bytes[scalar_size - 1] = static_cast<std::uint8_t>(bytes[scalar_size - 1] + delta);
   return bytes;
+}
+
+Scalar small_scalar(const std::uint8_t value) {
+  std::array<std::uint8_t, scalar_size> bytes{};
+  bytes.back() = value;
+  Scalar scalar{};
+  REQUIRE(scalar_from_bytes(bytes, scalar) == Status::ok);
+  return scalar;
+}
+
+// A full-size scalar that differs for each seed.
+Scalar wide_scalar(const std::size_t seed) {
+  std::array<std::uint8_t, expand_len> bytes{};
+  std::size_t next = seed;
+  for (std::uint8_t& octet : bytes) {
+    next = (next * 1103515245U) + 12345U;
+    octet = static_cast<std::uint8_t>(next >> 16U);
+  }
+  Scalar scalar{};
+  REQUIRE(scalar_from_wide_bytes(bytes, scalar) == Status::ok);
+  return scalar;
+}
+
+// The point i * G for i = 1, 2, ...
+std::vector<G1Affine> multiples_of_g1(const std::size_t count) {
+  G1 base{};
+  REQUIRE(g1_generator(base) == Status::ok);
+  std::vector<G1Affine> points(count);
+  G1 sum = base;
+  for (G1Affine& point : points) {
+    REQUIRE(g1_to_affine(sum, point) == Status::ok);
+    REQUIRE(g1_add(sum, base, sum) == Status::ok);
+  }
+  return points;
 }
 
 }  // namespace
@@ -176,4 +215,80 @@ TEST_CASE("g1_from_uniform_bytes checks the length") {
   CHECK(g1_from_uniform_bytes(view, point) == Status::invalid_length);
   CHECK(g1_from_uniform_bytes(view.first(127), point) == Status::invalid_length);
   CHECK(g1_from_uniform_bytes(view.first(128), point) == Status::ok);
+}
+
+TEST_CASE("scalar subtraction, multiplication and comparison") {
+  const Scalar two = small_scalar(2);
+  const Scalar three = small_scalar(3);
+  Scalar out{};
+  bool equal = false;
+  REQUIRE(scalar_sub_ct(three, two, out) == Status::ok);
+  CHECK(scalar_equal(out, small_scalar(1), equal) == Status::ok);
+  CHECK(equal);
+  REQUIRE(scalar_mul_ct(three, two, out) == Status::ok);
+  CHECK(scalar_equal(out, small_scalar(6), equal) == Status::ok);
+  CHECK(equal);
+  CHECK(scalar_equal(out, two, equal) == Status::ok);
+  CHECK_FALSE(equal);
+  // 2 - 3 wraps around to r - 1.
+  REQUIRE(scalar_sub_ct(two, three, out) == Status::ok);
+  std::array<std::uint8_t, scalar_size> octets{};
+  REQUIRE(scalar_to_bytes(out, octets) == Status::ok);
+  CHECK(octets == order_plus(-1));
+
+  // A zero result or a zero input is refused, and the output is cleared.
+  CHECK(scalar_sub_ct(two, two, out) == Status::invalid_scalar);
+  CHECK(std::ranges::all_of(out.value.b, [](const std::uint8_t octet) { return octet == 0; }));
+  const Scalar zero{};
+  CHECK(scalar_sub_ct(zero, two, out) == Status::invalid_scalar);
+  CHECK(scalar_mul_ct(zero, two, out) == Status::invalid_scalar);
+  CHECK(scalar_mul_ct(two, zero, out) == Status::invalid_scalar);
+  CHECK(scalar_equal(zero, two, equal) == Status::invalid_scalar);
+  CHECK_FALSE(equal);
+}
+
+TEST_CASE("g1_msm_vartime agrees with a sum of single multiplications") {
+  // blst uses a windowed method below 32 points and Pippenger's from 32 on.
+  for (const std::size_t count : {1UL, 2UL, 3UL, 31UL, 32UL, 33UL, 100UL, 300UL}) {
+    CAPTURE(count);
+    const std::vector<G1Affine> points = multiples_of_g1(count);
+    std::vector<Scalar> scalars(count);
+    G1 expected{};
+    for (std::size_t i = 0; i < count; ++i) {
+      scalars.at(i) = wide_scalar(i + (count * 1000));
+      G1 point{};
+      REQUIRE(g1_from_affine(points.at(i), point) == Status::ok);
+      G1 term{};
+      REQUIRE(g1_mult_ct(point, scalars.at(i), term) == Status::ok);
+      REQUIRE(g1_add(expected, term, expected) == Status::ok);
+    }
+    std::vector<std::uint64_t> scratch(g1_msm_scratch_size(count));
+    G1 sum{};
+    REQUIRE(g1_msm_vartime(points, scalars, scratch, sum) == Status::ok);
+    G1Affine sum_affine{};
+    G1Affine expected_affine{};
+    REQUIRE(g1_to_affine(sum, sum_affine) == Status::ok);
+    REQUIRE(g1_to_affine(expected, expected_affine) == Status::ok);
+    bool equal = false;
+    REQUIRE(g1_equal(sum_affine, expected_affine, equal) == Status::ok);
+    CHECK(equal);
+  }
+}
+
+TEST_CASE("g1_msm_vartime checks its inputs") {
+  std::vector<G1Affine> points = multiples_of_g1(40);
+  std::vector<Scalar> scalars(points.size(), small_scalar(5));
+  std::vector<std::uint64_t> scratch(g1_msm_scratch_size(points.size()));
+  G1 sum{};
+  CHECK(g1_msm_vartime({}, {}, scratch, sum) == Status::invalid_length);
+  CHECK(g1_msm_vartime(points, std::span{scalars}.first(39), scratch, sum) ==
+        Status::invalid_length);
+  CHECK(g1_msm_vartime(points, scalars, std::span{scratch}.first(scratch.size() - 1), sum) ==
+        Status::buffer_too_small);
+  scalars.back() = Scalar{};
+  CHECK(g1_msm_vartime(points, scalars, scratch, sum) == Status::invalid_scalar);
+  scalars.back() = small_scalar(5);
+  // Another x for the same y gives a point off the curve.
+  points.back().value.x = points.front().value.x;
+  CHECK(g1_msm_vartime(points, scalars, scratch, sum) == Status::invalid_point);
 }

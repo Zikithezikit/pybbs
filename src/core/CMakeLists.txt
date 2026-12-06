@@ -6,6 +6,7 @@ add_library(pybbs_core STATIC
   hash.cpp
   keccak.cpp
   keys.cpp
+  proof.cpp
   secure.cpp
   selftest.cpp
   serialize.cpp

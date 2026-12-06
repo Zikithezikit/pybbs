@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 
@@ -57,6 +58,15 @@ struct G2Affine {
 
 // out = 1 / a modulo r, in constant time. a is in [1, r - 1].
 [[nodiscard]] Status scalar_inverse_ct(const Scalar& a, Scalar& out) noexcept;
+
+// out = a - b and out = a * b modulo r, in constant time. Fail with
+// invalid_scalar if the result is zero.
+[[nodiscard]] Status scalar_sub_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept;
+[[nodiscard]] Status scalar_mul_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept;
+
+// Sets equal to whether two scalars are the same. Variable time: for public
+// scalars only.
+[[nodiscard]] Status scalar_equal(const Scalar& a, const Scalar& b, bool& equal) noexcept;
 
 // expand_message_xmd with SHA-256 (RFC 9380 section 5.3.1). out is at most
 // xmd_max_output_size octets and dst at most max_dst_size.
@@ -108,6 +118,17 @@ struct G2Affine {
 [[nodiscard]] Status g1_is_identity(const G1& point, bool& is_identity) noexcept;
 
 [[nodiscard]] Status g1_from_affine(const G1Affine& point, G1& out) noexcept;
+
+// The scratch space, in 64-bit words, that g1_msm_vartime needs for this
+// many points. It grows with the number of points.
+[[nodiscard]] std::size_t g1_msm_scratch_size(std::size_t point_count) noexcept;
+
+// out = points[0] * scalars[0] + ... with Pippenger's method. Variable time:
+// for public points and scalars only, which in this library means
+// ProofVerify. The spans have the same, non-zero length.
+[[nodiscard]] Status g1_msm_vartime(std::span<const G1Affine> points,
+                                    std::span<const Scalar> scalars,
+                                    std::span<std::uint64_t> scratch, G1& out) noexcept;
 
 [[nodiscard]] Status g1_to_affine(const G1& point, G1Affine& out) noexcept;
 [[nodiscard]] Status g2_to_affine(const G2& point, G2Affine& out) noexcept;

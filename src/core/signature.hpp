@@ -57,6 +57,12 @@ namespace pybbs::core {
 [[nodiscard]] Status finish_signature(const Scalar& secret_key, const Scalar& e, const G1& b,
                                       Signature& out) noexcept;
 
+// Step 3 of CoreVerify for a B from compute_b: h(A, W) * h(A * e - B, BP2)
+// is the identity of GT. Returns ok for VALID and verification_failed for
+// INVALID.
+[[nodiscard]] Status check_signature_pairing(const G2Affine& w, const Signature& signature,
+                                             const G1& b) noexcept;
+
 // CoreSign. The caller has checked that public_key belongs to secret_key.
 // The part of scratch that held secret values is wiped before the function
 // returns.

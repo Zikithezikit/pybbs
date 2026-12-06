@@ -20,3 +20,11 @@ def sign(suite: int, secret_key: bytes | bytearray, public_key: bytes, header: b
 
 def verify(suite: int, public_key: bytes, signature: bytes, header: bytes, messages: Sequence[bytes], /) -> bool:
     """Verify of the draft. Returns False for every input it does not accept."""
+
+def proof_gen(suite: int, public_key: bytes, signature: bytes, header: bytes, presentation_header: bytes, messages: Sequence[bytes], disclosed_indexes: list[int], /) -> bytes:
+    """ProofGen of the draft. Raises for every input it does not accept."""
+
+def proof_verify(suite: int, public_key: bytes, proof: bytes, header: bytes, presentation_header: bytes, disclosed_messages: Sequence[bytes], disclosed_indexes: list[int], /) -> bool:
+    """
+    ProofVerify of the draft. Returns False for every input it does not accept.
+    """

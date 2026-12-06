@@ -19,7 +19,7 @@ step() { printf '\n== %s\n' "$1"; }
 # Tracked files and new files that are not ignored, so that a file is checked
 # before its first commit.
 list_files() { git ls-files --cached --others --exclude-standard -- "$@"; }
-cpp_sources() { list_files 'src/*.cpp' 'src/*.hpp' 'tests/cpp/*.cpp' 'fuzz/*.cpp' 'fuzz/*.hpp'; }
+cpp_sources() { list_files 'src/*.cpp' 'src/*.hpp' 'tests/cpp/*.cpp' 'tests/cpp/*.hpp' 'fuzz/*.cpp' 'fuzz/*.hpp'; }
 tidy_sources() { list_files 'src/core/*.cpp' 'src/bindings/*.cpp'; }
 
 # External vectors are never committed: fetch them, or check the ones on disk.
