@@ -23,7 +23,15 @@ python -m pip install --no-build-isolation --no-deps --force-reinstall \
 # CPython is not built with the sanitizers, so their runtime has to be loaded
 # first. Python's own allocator hides leaks from LeakSanitizer; with
 # PYTHONMALLOC=malloc every allocation goes through it.
+# Clang ships it under one of two names, depending on how it was built.
 runtime="$("$CC" -print-file-name="libclang_rt.asan-$(uname -m).so")"
+if [ ! -f "$runtime" ]; then
+  runtime="$("$CC" -print-file-name=libclang_rt.asan.so)"
+fi
+if [ ! -f "$runtime" ]; then
+  echo "scripts/sanitize.sh: $CC has no shared AddressSanitizer runtime" >&2
+  exit 1
+fi
 env LD_PRELOAD="$runtime" PYTHONMALLOC=malloc \
   ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1:check_initialization_order=1 \
   UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
