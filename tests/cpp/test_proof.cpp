@@ -331,7 +331,9 @@ TEST_CASE("proof_gen and proof_verify check the messages against the limits") {
   REQUIRE(call.gen() == Status::ok);
   const MessageViews signed_messages = call.messages;
   call.messages = MessageViews(max_messages + 1);
+  std::ranges::fill(call.proof, std::uint8_t{0xff});
   CHECK(call.gen() == Status::limit_exceeded);
+  CHECK(all_zero(std::as_bytes(std::span{call.proof})));
   call.messages = signed_messages;
   const Octets too_long(max_message_size + 1);
   call.disclosed.front() = too_long;
