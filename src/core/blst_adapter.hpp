@@ -74,6 +74,10 @@ struct G2Affine {
 [[nodiscard]] Status g1_from_bytes(std::span<const std::uint8_t> in, G1Affine& out) noexcept;
 [[nodiscard]] Status g1_to_bytes(const G1Affine& point, std::span<std::uint8_t> out) noexcept;
 
+// octets_to_point_E2 and point_to_octets_E2 with the same rules, for G2.
+[[nodiscard]] Status g2_from_bytes(std::span<const std::uint8_t> in, G2Affine& out) noexcept;
+[[nodiscard]] Status g2_to_bytes(const G2Affine& point, std::span<std::uint8_t> out) noexcept;
+
 // Sets equal to whether two points other than the identity are the same.
 // Variable time: for public points only.
 [[nodiscard]] Status g1_equal(const G1Affine& a, const G1Affine& b, bool& equal) noexcept;

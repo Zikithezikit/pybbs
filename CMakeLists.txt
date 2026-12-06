@@ -51,3 +51,7 @@ endif()
 if(PYBBS_BUILD_ORACLE)
   add_subdirectory(tests/oracle)
 endif()
+
+if(PYBBS_BUILD_FUZZERS)
+  add_subdirectory(fuzz)
+endif()

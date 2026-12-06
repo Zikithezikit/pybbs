@@ -9,9 +9,9 @@ find_package(nanobind CONFIG REQUIRED)
 # The test-only entry points are a different source file, not a branch
 # inside one, so a release build does not contain their code at all.
 if(PYBBS_TEST_HOOKS)
-  set(PYBBS_TEST_HOOKS_SOURCE test_hooks.cpp)
+  set(PYBBS_TEST_HOOKS_SOURCES test_hooks.cpp random_source_hooked.cpp)
 else()
-  set(PYBBS_TEST_HOOKS_SOURCE test_hooks_disabled.cpp)
+  set(PYBBS_TEST_HOOKS_SOURCES test_hooks_disabled.cpp random_source.cpp)
 endif()
 
 nanobind_add_module(_native
@@ -20,9 +20,17 @@ nanobind_add_module(_native
   NB_STATIC
   convert.cpp
   errors.cpp
+  keys.cpp
   module.cpp
-  ${PYBBS_TEST_HOOKS_SOURCE}
+  os_random.cpp
+  ${PYBBS_TEST_HOOKS_SOURCES}
 )
+if(WIN32)
+  # BCryptGenRandom. The definitions keep windows.h small and stop it from
+  # defining min and max as macros.
+  target_link_libraries(_native PRIVATE bcrypt)
+  target_compile_definitions(_native PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+endif()
 target_link_libraries(_native PRIVATE pybbs_core pybbs_flags)
 
 # nanobind's headers are not written for our warning set, so they are
