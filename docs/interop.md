@@ -55,6 +55,17 @@ hash-to-curve the comparison is independent only above that function.
 The random cases come from Hypothesis. The oracle tests run in the gate
 job of CI on Linux, and locally through `scripts/check.sh`.
 
+The fuzz harness `fuzz/fuzz_differential.cpp` makes the same comparisons on
+inputs that libFuzzer mutates from the fixtures: both libraries accept or
+refuse each Verify and ProofVerify input, and both refuse a secret key or
+give the same public key and signature for it.
+
+The harness does not pass libbbs disclosed indexes that are out of order,
+repeated or out of range. For those, libbbs's `bbs_proof_verify` counts more
+undisclosed messages than the proof holds and reads past its end before it
+refuses the proof. The harness found this within a minute. pybbs refuses
+such indexes before it reads the proof, and the harness checks that it does.
+
 ## JSON Web Proofs
 
 [draft-ietf-jose-json-proof-algorithms-15](https://datatracker.ietf.org/doc/draft-ietf-jose-json-proof-algorithms/)
