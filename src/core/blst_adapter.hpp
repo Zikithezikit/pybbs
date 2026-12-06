@@ -51,6 +51,13 @@ struct G2Affine {
 // Writes the scalar as 32 big-endian octets.
 [[nodiscard]] Status scalar_to_bytes(const Scalar& scalar, std::span<std::uint8_t> out) noexcept;
 
+// out = a + b modulo r, in constant time. Fails with invalid_scalar if the
+// sum is zero.
+[[nodiscard]] Status scalar_add_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept;
+
+// out = 1 / a modulo r, in constant time. a is in [1, r - 1].
+[[nodiscard]] Status scalar_inverse_ct(const Scalar& a, Scalar& out) noexcept;
+
 // expand_message_xmd with SHA-256 (RFC 9380 section 5.3.1). out is at most
 // xmd_max_output_size octets and dst at most max_dst_size.
 [[nodiscard]] Status expand_message_xmd_sha256(std::span<const std::uint8_t> message,
@@ -92,6 +99,15 @@ struct G2Affine {
 
 // point = -point.
 [[nodiscard]] Status g1_negate(G1& point) noexcept;
+
+// out = a + b. Handles equal points and the identity, without branching on
+// the points.
+[[nodiscard]] Status g1_add(const G1& a, const G1& b, G1& out) noexcept;
+
+// Sets is_identity to whether the point is the identity of G1.
+[[nodiscard]] Status g1_is_identity(const G1& point, bool& is_identity) noexcept;
+
+[[nodiscard]] Status g1_from_affine(const G1Affine& point, G1& out) noexcept;
 
 [[nodiscard]] Status g1_to_affine(const G1& point, G1Affine& out) noexcept;
 [[nodiscard]] Status g2_to_affine(const G2& point, G2Affine& out) noexcept;

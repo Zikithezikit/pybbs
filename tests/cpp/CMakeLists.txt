@@ -18,6 +18,7 @@ add_executable(core_tests
   test_hash.cpp
   test_keccak.cpp
   test_selftest.cpp
+  test_signature.cpp
 )
 target_include_directories(core_tests SYSTEM PRIVATE "${DOCTEST_DIR}")
 target_link_libraries(core_tests PRIVATE pybbs_core pybbs_flags)

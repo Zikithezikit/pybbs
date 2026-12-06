@@ -1,6 +1,7 @@
 #include "convert.hpp"
 
 #include <algorithm>
+#include <iterator>
 
 #include "core/secure.hpp"
 #include "core/status.hpp"
@@ -52,6 +53,14 @@ nanobind::bytes to_bytes(const std::span<const std::uint8_t> data) {
   return nanobind::bytes{data.data(), data.size()};
 }
 
+std::vector<std::span<const std::uint8_t>> views_of(const std::vector<nanobind::bytes>& messages) {
+  std::vector<std::span<const std::uint8_t>> views;
+  views.reserve(messages.size());
+  std::ranges::transform(messages, std::back_inserter(views),
+                         [](const nanobind::bytes& message) { return view(message); });
+  return views;
+}
+
 core::Ciphersuite ciphersuite_from_int(const int value) {
   switch (value) {
     case static_cast<int>(core::Ciphersuite::bls12_381_sha_256):
@@ -61,22 +70,6 @@ core::Ciphersuite ciphersuite_from_int(const int value) {
     default:
       throw nanobind::value_error("unknown ciphersuite");
   }
-}
-
-SecretOctets::SecretOctets(const std::size_t size) : octets_(size) {
-}
-
-SecretOctets::~SecretOctets() {
-  core::secure_wipe(std::as_writable_bytes(std::span<std::uint8_t>{octets_}));
-}
-
-// cppcheck-suppress functionConst ; hands out write access to the buffer
-std::span<std::uint8_t> SecretOctets::span() noexcept {
-  return octets_;
-}
-
-std::span<const std::uint8_t> SecretOctets::span() const noexcept {
-  return octets_;
 }
 
 SecretOctets copy_secret(const nanobind::handle value, const std::size_t max_size) {

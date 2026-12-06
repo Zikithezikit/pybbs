@@ -10,6 +10,7 @@
 #include <nanobind/nanobind.h>
 
 #include "core/ciphersuite.hpp"
+#include "core/secure.hpp"
 
 namespace pybbs::binding {
 
@@ -20,27 +21,42 @@ namespace pybbs::binding {
 
 [[nodiscard]] nanobind::bytes to_bytes(std::span<const std::uint8_t> data);
 
+// The octets of each message. The vector of bytes objects keeps them alive.
+[[nodiscard]] std::vector<std::span<const std::uint8_t>> views_of(
+    const std::vector<nanobind::bytes>& messages);
+
 // The Python package passes the value of its Ciphersuite enum. Raises
 // ValueError for any other number.
 [[nodiscard]] core::Ciphersuite ciphersuite_from_int(int value);
 
-// A buffer for secret octets. It is wiped when it is destroyed and cannot be
+// A buffer for secret values. It is wiped when it is destroyed and cannot be
 // copied.
-class SecretOctets {
+template <typename T>
+class SecretBuffer {
  public:
-  explicit SecretOctets(std::size_t size);
-  ~SecretOctets();
-  SecretOctets(const SecretOctets&) = delete;
-  SecretOctets& operator=(const SecretOctets&) = delete;
-  SecretOctets(SecretOctets&&) noexcept = default;
-  SecretOctets& operator=(SecretOctets&&) = delete;
+  explicit SecretBuffer(const std::size_t size) : values_(size) {
+  }
+  ~SecretBuffer() {
+    core::secure_wipe(std::as_writable_bytes(std::span<T>{values_}));
+  }
+  SecretBuffer(const SecretBuffer&) = delete;
+  SecretBuffer& operator=(const SecretBuffer&) = delete;
+  SecretBuffer(SecretBuffer&&) noexcept = default;
+  SecretBuffer& operator=(SecretBuffer&&) = delete;
 
-  [[nodiscard]] std::span<std::uint8_t> span() noexcept;
-  [[nodiscard]] std::span<const std::uint8_t> span() const noexcept;
+  // cppcheck-suppress functionConst ; hands out write access to the buffer
+  [[nodiscard]] std::span<T> span() noexcept {
+    return values_;
+  }
+  [[nodiscard]] std::span<const T> span() const noexcept {
+    return values_;
+  }
 
  private:
-  std::vector<std::uint8_t> octets_;
+  std::vector<T> values_;
 };
+
+using SecretOctets = SecretBuffer<std::uint8_t>;
 
 // Copies a secret input. It may be bytes or bytearray, so that a caller can
 // wipe their own copy afterwards. Raises TypeError for any other type and

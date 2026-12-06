@@ -20,9 +20,11 @@ nanobind_add_module(_native
   NB_STATIC
   convert.cpp
   errors.cpp
+  generator_cache.cpp
   keys.cpp
   module.cpp
   os_random.cpp
+  signature.cpp
   ${PYBBS_TEST_HOOKS_SOURCES}
 )
 if(WIN32)

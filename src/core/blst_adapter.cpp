@@ -52,6 +52,26 @@ Status scalar_to_bytes(const Scalar& scalar, const std::span<std::uint8_t> out) 
   return Status::ok;
 }
 
+Status scalar_add_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept {
+  if (!blst_sk_check(&a.value) || !blst_sk_check(&b.value)) {
+    return Status::invalid_scalar;
+  }
+  // blst reports whether the sum is non-zero.
+  if (!blst_sk_add_n_check(&out.value, &a.value, &b.value)) {
+    out = Scalar{};
+    return Status::invalid_scalar;
+  }
+  return Status::ok;
+}
+
+Status scalar_inverse_ct(const Scalar& a, Scalar& out) noexcept {
+  if (!blst_sk_check(&a.value)) {
+    return Status::invalid_scalar;
+  }
+  blst_sk_inverse(&out.value, &a.value);
+  return Status::ok;
+}
+
 Status expand_message_xmd_sha256(const std::span<const std::uint8_t> message,
                                  const std::span<const std::uint8_t> dst,
                                  const std::span<std::uint8_t> out) noexcept {
@@ -211,6 +231,31 @@ Status g1_negate(G1& point) noexcept {
     return Status::invalid_point;
   }
   blst_p1_cneg(&point.value, true);
+  return Status::ok;
+}
+
+Status g1_add(const G1& a, const G1& b, G1& out) noexcept {
+  if (!blst_p1_on_curve(&a.value) || !blst_p1_on_curve(&b.value)) {
+    return Status::invalid_point;
+  }
+  blst_p1_add_or_double(&out.value, &a.value, &b.value);
+  return Status::ok;
+}
+
+Status g1_is_identity(const G1& point, bool& is_identity) noexcept {
+  is_identity = false;
+  if (!blst_p1_on_curve(&point.value)) {
+    return Status::invalid_point;
+  }
+  is_identity = blst_p1_is_inf(&point.value);
+  return Status::ok;
+}
+
+Status g1_from_affine(const G1Affine& point, G1& out) noexcept {
+  if (!blst_p1_affine_on_curve(&point.value)) {
+    return Status::invalid_point;
+  }
+  blst_p1_from_affine(&out.value, &point.value);
   return Status::ok;
 }
 

@@ -1,0 +1,293 @@
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "core/ciphersuite.hpp"
+#include "core/codec.hpp"
+#include "core/generators.hpp"
+#include "core/hash.hpp"
+#include "core/keys.hpp"
+#include "core/limits.hpp"
+#include "core/signature.hpp"
+
+using namespace pybbs::core;
+
+namespace {
+
+constexpr auto suite = Ciphersuite::bls12_381_sha_256;
+using Octets = std::vector<std::uint8_t>;
+using MessageViews = std::vector<std::span<const std::uint8_t>>;
+
+// r - 1, the largest valid scalar.
+constexpr std::array<std::uint8_t, scalar_size> r_minus_one{
+    0x73, 0xed, 0xa7, 0x53, 0x29, 0x9d, 0x7d, 0x48, 0x33, 0x39, 0xd8, 0x08, 0x09, 0xa1, 0xd8, 0x05,
+    0x53, 0xbd, 0xa4, 0x02, 0xff, 0xfe, 0x5b, 0xfe, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00,
+};
+
+std::array<std::uint8_t, scalar_size> scalar_octets(const std::uint8_t value) {
+  std::array<std::uint8_t, scalar_size> octets{};
+  octets.back() = value;
+  return octets;
+}
+
+Scalar scalar_of(const std::span<const std::uint8_t> octets) {
+  Scalar scalar{};
+  REQUIRE(scalar_from_bytes(octets, scalar) == Status::ok);
+  return scalar;
+}
+
+std::array<std::uint8_t, public_key_size> public_key_of(const Scalar& secret_key) {
+  G2Affine point{};
+  REQUIRE(sk_to_pk(secret_key, point) == Status::ok);
+  std::array<std::uint8_t, public_key_size> octets{};
+  REQUIRE(pubkey_to_octets(point, octets) == Status::ok);
+  return octets;
+}
+
+Dst api_id_of() {
+  Dst api_id{};
+  REQUIRE(make_api_id(suite, api_id) == Status::ok);
+  return api_id;
+}
+
+std::vector<G1Affine> generators_for(const std::size_t message_count) {
+  std::vector<G1Affine> generators(message_count + 1);
+  GeneratorState state{};
+  REQUIRE(create_generators(suite, api_id_of().view(), state, generators) == Status::ok);
+  return generators;
+}
+
+// The inputs of one call to sign or verify, with working space.
+struct Call {
+  std::array<std::uint8_t, scalar_size> secret_key = scalar_octets(7);
+  std::array<std::uint8_t, public_key_size> public_key = public_key_of(scalar_of(secret_key));
+  std::vector<Octets> message_octets{{}, {1, 2, 3}, Octets(100, 0xa5)};
+  MessageViews messages{message_octets.begin(), message_octets.end()};
+  Octets header{0x11, 0x22};
+  std::vector<G1Affine> generators = generators_for(messages.size());
+  std::vector<Scalar> scalars = std::vector<Scalar>(messages.size());
+  Octets scratch = Octets(signature_scratch_size(messages.size(), header.size()));
+  std::array<std::uint8_t, signature_size> signature{};
+
+  Status sign() {
+    return pybbs::core::sign(suite, secret_key, public_key, generators, header, messages, scalars,
+                             scratch, signature);
+  }
+  Status verify() {
+    return pybbs::core::verify(suite, public_key, signature, generators, header, messages, scalars,
+                               scratch);
+  }
+};
+
+bool all_zero(const std::span<const std::byte> octets) {
+  return std::ranges::all_of(octets, [](const std::byte octet) { return octet == std::byte{0}; });
+}
+
+}  // namespace
+
+TEST_CASE("a signature verifies, and a change to it does not") {
+  Call call;
+  REQUIRE(call.sign() == Status::ok);
+  CHECK(call.verify() == Status::ok);
+  // The message scalars are secret for the signer and for a holder.
+  CHECK(all_zero(std::as_bytes(std::span{call.scalars})));
+
+  call.signature.back() ^= 1U;
+  CHECK(call.verify() == Status::verification_failed);
+  call.signature.back() ^= 1U;
+  call.header.push_back(0);
+  call.scratch.resize(signature_scratch_size(call.messages.size(), call.header.size()));
+  CHECK(call.verify() == Status::verification_failed);
+}
+
+TEST_CASE("sign refuses a public key of another secret key") {
+  Call call;
+  call.public_key = public_key_of(scalar_of(scalar_octets(8)));
+  CHECK(call.sign() == Status::key_mismatch);
+  CHECK(all_zero(std::as_bytes(std::span{call.signature})));
+}
+
+TEST_CASE("sign refuses a secret key outside [1, r - 1]") {
+  Call call;
+  call.secret_key = {};
+  CHECK(call.sign() == Status::invalid_scalar);
+}
+
+TEST_CASE("sign and verify check every length before they start") {
+  Call call;
+  CHECK(pybbs::core::sign(suite, std::span{call.secret_key}.first(31), call.public_key,
+                          call.generators, call.header, call.messages, call.scalars, call.scratch,
+                          call.signature) == Status::invalid_length);
+  CHECK(pybbs::core::sign(suite, call.secret_key, std::span{call.public_key}.first(95),
+                          call.generators, call.header, call.messages, call.scalars, call.scratch,
+                          call.signature) == Status::invalid_length);
+  CHECK(pybbs::core::sign(suite, call.secret_key, call.public_key, call.generators, call.header,
+                          call.messages, call.scalars, call.scratch,
+                          std::span{call.signature}.first(79)) == Status::invalid_length);
+  CHECK(pybbs::core::verify(suite, call.public_key, std::span{call.signature}.first(79),
+                            call.generators, call.header, call.messages, call.scalars,
+                            call.scratch) == Status::invalid_length);
+
+  const std::span<const G1Affine> short_generators = std::span{call.generators}.first(3);
+  CHECK(pybbs::core::sign(suite, call.secret_key, call.public_key, short_generators, call.header,
+                          call.messages, call.scalars, call.scratch,
+                          call.signature) == Status::invalid_length);
+  CHECK(pybbs::core::verify(suite, call.public_key, call.signature, short_generators, call.header,
+                            call.messages, call.scalars, call.scratch) == Status::invalid_length);
+
+  const std::span<Scalar> short_scalars = std::span{call.scalars}.first(2);
+  CHECK(pybbs::core::sign(suite, call.secret_key, call.public_key, call.generators, call.header,
+                          call.messages, short_scalars, call.scratch,
+                          call.signature) == Status::invalid_length);
+
+  const std::span<std::uint8_t> short_scratch =
+      std::span{call.scratch}.first(call.scratch.size() - 1);
+  CHECK(pybbs::core::sign(suite, call.secret_key, call.public_key, call.generators, call.header,
+                          call.messages, call.scalars, short_scratch,
+                          call.signature) == Status::buffer_too_small);
+  CHECK(pybbs::core::verify(suite, call.public_key, call.signature, call.generators, call.header,
+                            call.messages, call.scalars,
+                            short_scratch) == Status::buffer_too_small);
+}
+
+TEST_CASE("verify reports a malformed signature or public key") {
+  Call call;
+  REQUIRE(call.sign() == Status::ok);
+  std::ranges::copy(r_minus_one, std::span{call.signature}.last(scalar_size).begin());
+  CHECK(call.verify() == Status::verification_failed);
+  call.signature.fill(0);
+  CHECK(call.verify() == Status::invalid_point);
+  REQUIRE(call.sign() == Status::ok);
+  call.public_key.fill(0);
+  CHECK(call.verify() == Status::invalid_point);
+}
+
+TEST_CASE("message limits") {
+  CHECK(check_messages({}) == Status::ok);
+  const Octets longest(max_message_size);
+  const std::span<const std::uint8_t> longest_view{longest};
+  const MessageViews one_longest{longest_view};
+  CHECK(check_messages(one_longest) == Status::ok);
+
+  const Octets too_long(max_message_size + 1);
+  const MessageViews one_too_long{std::span<const std::uint8_t>{too_long}};
+  CHECK(check_messages(one_too_long) == Status::limit_exceeded);
+
+  // The same 16 MiB buffer, enough times to pass the total.
+  const MessageViews at_total(max_total_message_size / max_message_size, longest_view);
+  CHECK(check_messages(at_total) == Status::ok);
+  MessageViews over_total = at_total;
+  over_total.emplace_back(longest_view.first(1));
+  CHECK(check_messages(over_total) == Status::limit_exceeded);
+
+  const MessageViews too_many(max_messages + 1);
+  CHECK(check_messages(too_many) == Status::limit_exceeded);
+  CHECK(check_messages(std::span{too_many}.first(max_messages)) == Status::ok);
+}
+
+TEST_CASE("calculate_domain checks its inputs") {
+  Call call;
+  Scalar domain{};
+  CHECK(calculate_domain(suite, std::span{call.public_key}.first(95), call.generators, call.header,
+                         api_id_of().view(), call.scratch, domain) == Status::invalid_length);
+  CHECK(calculate_domain(suite, call.public_key, {}, call.header, api_id_of().view(), call.scratch,
+                         domain) == Status::invalid_length);
+  const std::vector<G1Affine> too_many(max_generators + 1, call.generators.front());
+  CHECK(calculate_domain(suite, call.public_key, too_many, call.header, api_id_of().view(),
+                         call.scratch, domain) == Status::limit_exceeded);
+  const Octets long_header(max_header_size + 1);
+  CHECK(calculate_domain(suite, call.public_key, call.generators, long_header, api_id_of().view(),
+                         call.scratch, domain) == Status::limit_exceeded);
+  CHECK(calculate_domain(suite, call.public_key, call.generators, call.header, api_id_of().view(),
+                         std::span{call.scratch}.first(100), domain) == Status::buffer_too_small);
+}
+
+TEST_CASE("compute_b needs one generator more than messages") {
+  Call call;
+  const Scalar domain = scalar_of(scalar_octets(3));
+  G1 b{};
+  CHECK(compute_b(suite, std::span{call.generators}.first(2), domain, call.scalars, b) ==
+        Status::invalid_length);
+  const std::vector<Scalar> too_many(max_messages + 1, domain);
+  const std::vector<G1Affine> generators(max_messages + 2, call.generators.front());
+  CHECK(compute_b(suite, generators, domain, too_many, b) == Status::limit_exceeded);
+}
+
+TEST_CASE("CoreSign refuses SK + e = 0 and A = identity") {
+  const Scalar one = scalar_of(scalar_octets(1));
+  const Scalar minus_one = scalar_of(r_minus_one);
+  G1 base{};
+  REQUIRE(g1_generator(base) == Status::ok);
+  Signature signature{};
+
+  CHECK(finish_signature(one, minus_one, base, signature) == Status::internal_error);
+
+  // B is the identity, so A would be too.
+  const G1 identity{};
+  CHECK(finish_signature(one, one, identity, signature) == Status::internal_error);
+
+  CHECK(finish_signature(one, one, base, signature) == Status::ok);
+}
+
+TEST_CASE("CoreVerify rejects a signature with A * e = B") {
+  Call call;
+  const Dst api_id = api_id_of();
+  REQUIRE(messages_to_scalars(suite, api_id.view(), call.messages, call.scalars) == Status::ok);
+  Scalar domain{};
+  REQUIRE(calculate_domain(suite, call.public_key, call.generators, call.header, api_id.view(),
+                           call.scratch, domain) == Status::ok);
+  G1 b{};
+  REQUIRE(compute_b(suite, call.generators, domain, call.scalars, b) == Status::ok);
+  // A = B / e, the signature of the secret key 0.
+  Signature forged{};
+  forged.e = scalar_of(scalar_octets(5));
+  Scalar inverse{};
+  REQUIRE(scalar_inverse_ct(forged.e, inverse) == Status::ok);
+  G1 a{};
+  REQUIRE(g1_mult_ct(b, inverse, a) == Status::ok);
+  REQUIRE(g1_to_affine(a, forged.a) == Status::ok);
+  G2Affine w{};
+  REQUIRE(octets_to_pubkey(call.public_key, w) == Status::ok);
+  CHECK(core_verify(suite, call.public_key, w, forged, call.generators, call.header, call.scalars,
+                    api_id.view(), call.scratch) == Status::verification_failed);
+}
+
+TEST_CASE("the core operations check the generator count and the scratch space") {
+  Call call;
+  const Dst api_id = api_id_of();
+  const Scalar key = scalar_of(call.secret_key);
+  Signature signature{};
+  const std::span<const G1Affine> short_generators = std::span{call.generators}.first(2);
+  const std::span<std::uint8_t> short_scratch = std::span{call.scratch}.first(10);
+  CHECK(core_sign(suite, key, call.public_key, short_generators, call.header, call.scalars,
+                  api_id.view(), call.scratch, signature) == Status::invalid_length);
+  CHECK(core_sign(suite, key, call.public_key, call.generators, call.header, call.scalars,
+                  api_id.view(), short_scratch, signature) == Status::buffer_too_small);
+  G2Affine w{};
+  REQUIRE(octets_to_pubkey(call.public_key, w) == Status::ok);
+  CHECK(core_verify(suite, call.public_key, w, signature, short_generators, call.header,
+                    call.scalars, api_id.view(), call.scratch) == Status::invalid_length);
+  CHECK(core_verify(suite, call.public_key, w, signature, call.generators, call.header,
+                    call.scalars, api_id.view(), short_scratch) == Status::buffer_too_small);
+}
+
+TEST_CASE("scalar addition and inversion") {
+  const Scalar one = scalar_of(scalar_octets(1));
+  const Scalar minus_one = scalar_of(r_minus_one);
+  Scalar out{};
+  CHECK(scalar_add_ct(one, minus_one, out) == Status::invalid_scalar);
+  CHECK(all_zero(std::as_bytes(std::span{out.value.b})));
+  CHECK(scalar_add_ct(one, one, out) == Status::ok);
+  const Scalar zero{};
+  CHECK(scalar_add_ct(zero, one, out) == Status::invalid_scalar);
+  CHECK(scalar_inverse_ct(zero, out) == Status::invalid_scalar);
+  // -1 is its own inverse.
+  REQUIRE(scalar_inverse_ct(minus_one, out) == Status::ok);
+  std::array<std::uint8_t, scalar_size> octets{};
+  REQUIRE(scalar_to_bytes(out, octets) == Status::ok);
+  CHECK(octets == r_minus_one);
+}

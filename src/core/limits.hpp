@@ -38,8 +38,8 @@ inline constexpr std::size_t max_message_size = std::size_t{16} * 1024 * 1024;
 inline constexpr std::size_t max_header_size = max_message_size;
 inline constexpr std::size_t max_presentation_header_size = max_message_size;
 
-// Largest sum of the message lengths of one call. The binding copies the
-// messages into one buffer, so the copy needs a bound of its own.
+// Largest sum of the message lengths of one call. It bounds the hashing
+// work of a call with many long messages.
 inline constexpr std::size_t max_total_message_size = std::size_t{256} * 1024 * 1024;
 
 // KeyGen: key_material is at least 32 octets (draft section 3.4.1). The
