@@ -59,4 +59,13 @@ inline constexpr std::size_t xmd_max_output_size = std::size_t{255} * 32;
 // Largest proof this library reads or writes.
 inline constexpr std::size_t max_proof_size = proof_size_floor + (max_messages * scalar_size);
 
+// Largest input of one hash call. The longest one is the input of
+// calculate_domain: the public key, the count, Q_1 and one generator per
+// message, the api_id, and the length-prefixed header.
+inline constexpr std::size_t length_prefix_size = 8;
+inline constexpr std::size_t max_hash_input_size =
+    public_key_size + length_prefix_size + ((max_messages + 1) * g1_point_size) + max_dst_size +
+    length_prefix_size + max_header_size;
+static_assert(max_hash_input_size >= max_message_size);
+
 }  // namespace pybbs::core

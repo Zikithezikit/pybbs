@@ -35,7 +35,6 @@ PYTHON_PACKAGE_DIR = "src/pybbs"
 # else is limited to #include and #pragma once.
 CONDITIONAL_COMPILATION_ALLOWED = {
     "src/bindings/os_random.cpp": "each operating system has its own random source",
-    "src/core/secure.cpp": "the non-elidable wipe is a platform primitive",
 }
 
 # Rules for all C++ we write.

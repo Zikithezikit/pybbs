@@ -6,12 +6,22 @@ find_package(nanobind CONFIG REQUIRED)
 # STABLE_ABI gives one wheel for CPython 3.12 and newer and is ignored on
 # 3.11. FREE_THREADED declares the module safe without the GIL and is ignored
 # on builds that have one.
+# The test-only entry points are a different source file, not a branch
+# inside one, so a release build does not contain their code at all.
+if(PYBBS_TEST_HOOKS)
+  set(PYBBS_TEST_HOOKS_SOURCE test_hooks.cpp)
+else()
+  set(PYBBS_TEST_HOOKS_SOURCE test_hooks_disabled.cpp)
+endif()
+
 nanobind_add_module(_native
   STABLE_ABI
   FREE_THREADED
   NB_STATIC
+  convert.cpp
   errors.cpp
   module.cpp
+  ${PYBBS_TEST_HOOKS_SOURCE}
 )
 target_link_libraries(_native PRIVATE pybbs_core pybbs_flags)
 

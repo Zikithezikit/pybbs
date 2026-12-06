@@ -72,7 +72,7 @@ addopts = ["-ra", "--strict-markers", "--strict-config", "-W", "error"]
 xfail_strict = true
 markers = [
     "hooks: needs a build with PYBBS_TEST_HOOKS=ON (never a release wheel)",
-    "oracle: needs the libbbs shared library built by scripts/build_oracle.sh",
+    "oracle: needs libbbs, built with the CMake option PYBBS_BUILD_ORACLE (scripts/check.sh does)",
 ]
 
 [tool.mypy]
@@ -110,6 +110,8 @@ ignore = [
     "PLR2004",
     # A test's name says what it checks; a docstring on each would repeat it.
     "D103",
+    # Protocol members that mirror native functions are documented in C++.
+    "D102",
     # The test directories are not packages.
     "INP001",
 ]

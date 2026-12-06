@@ -44,6 +44,40 @@ struct G2Affine {
 // value is in [1, r - 1].
 [[nodiscard]] Status scalar_from_bytes(std::span<const std::uint8_t> in, Scalar& out) noexcept;
 
+// Reads a big-endian integer of expand_len octets and reduces it modulo r.
+// Fails with invalid_scalar if the result is zero.
+[[nodiscard]] Status scalar_from_wide_bytes(std::span<const std::uint8_t> in, Scalar& out) noexcept;
+
+// Writes the scalar as 32 big-endian octets.
+[[nodiscard]] Status scalar_to_bytes(const Scalar& scalar, std::span<std::uint8_t> out) noexcept;
+
+// expand_message_xmd with SHA-256 (RFC 9380 section 5.3.1). out is at most
+// xmd_max_output_size octets and dst at most max_dst_size.
+[[nodiscard]] Status expand_message_xmd_sha256(std::span<const std::uint8_t> message,
+                                               std::span<const std::uint8_t> dst,
+                                               std::span<std::uint8_t> out) noexcept;
+
+// hash_to_curve of the suite BLS12381G1_XMD:SHA-256_SSWU_RO_ (RFC 9380
+// section 8.8.1). Fails with internal_error if the result is the identity.
+[[nodiscard]] Status hash_to_g1_xmd_sha256(std::span<const std::uint8_t> message,
+                                           std::span<const std::uint8_t> dst, G1& out) noexcept;
+
+// The part of hash_to_curve after expand_message (RFC 9380 section 3): reads
+// two field elements from 128 uniform octets, maps both to the curve with
+// the simplified SWU map, adds them and clears the cofactor. Fails with
+// invalid_point if the result is the identity.
+[[nodiscard]] Status g1_from_uniform_bytes(std::span<const std::uint8_t> in, G1& out) noexcept;
+
+// octets_to_point_E1 and point_to_octets_E1 for compressed points (draft
+// section 7.2). Decoding accepts only points of G1 other than the identity:
+// the encoding has to be canonical, on the curve and in the subgroup.
+[[nodiscard]] Status g1_from_bytes(std::span<const std::uint8_t> in, G1Affine& out) noexcept;
+[[nodiscard]] Status g1_to_bytes(const G1Affine& point, std::span<std::uint8_t> out) noexcept;
+
+// Sets equal to whether two points other than the identity are the same.
+// Variable time: for public points only.
+[[nodiscard]] Status g1_equal(const G1Affine& a, const G1Affine& b, bool& equal) noexcept;
+
 // The base points BP1 and BP2 of the draft.
 [[nodiscard]] Status g1_generator(G1& out) noexcept;
 [[nodiscard]] Status g2_generator(G2& out) noexcept;

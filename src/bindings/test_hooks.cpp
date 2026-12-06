@@ -1,0 +1,218 @@
+// The submodule pybbs._native.test_hooks. See test_hooks.hpp.
+//
+// It exposes the internal operations that the specifications give test
+// vectors for. Nothing here is reachable from a release build.
+
+#include "test_hooks.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <span>
+#include <vector>
+
+#include <nanobind/stl/vector.h>
+
+#include "convert.hpp"
+#include "core/blst_adapter.hpp"
+#include "core/ciphersuite.hpp"
+#include "core/generators.hpp"
+#include "core/hash.hpp"
+#include "core/keccak.hpp"
+#include "core/limits.hpp"
+#include "errors.hpp"
+
+namespace pybbs::binding {
+
+namespace {
+
+using Octets = std::vector<std::uint8_t>;
+
+[[nodiscard]] nanobind::bytes scalar_bytes(const core::Scalar& scalar) {
+  std::array<std::uint8_t, core::scalar_size> encoded{};
+  raise_for_status(core::scalar_to_bytes(scalar, encoded));
+  return to_bytes(encoded);
+}
+
+[[nodiscard]] nanobind::bytes point_bytes(const core::G1Affine& point) {
+  std::array<std::uint8_t, core::g1_point_size> encoded{};
+  raise_for_status(core::g1_to_bytes(point, encoded));
+  return to_bytes(encoded);
+}
+
+[[nodiscard]] core::Dst api_id_of(const core::Ciphersuite suite) {
+  core::Dst api_id{};
+  raise_for_status(core::make_api_id(suite, api_id));
+  return api_id;
+}
+
+void check_output_size(const std::size_t output_size) {
+  if (output_size > core::xof_max_output_size) {
+    raise_for_status(core::Status::limit_exceeded);
+  }
+}
+
+[[nodiscard]] nanobind::bytes shake256(const nanobind::bytes& data, const std::size_t output_size) {
+  check_output_size(output_size);
+  Octets output(output_size);
+  core::Shake256 state{};
+  raise_for_status(core::shake256_absorb(state, view(data)));
+  raise_for_status(core::shake256_squeeze(state, output));
+  return to_bytes(output);
+}
+
+// The same output as shake256, with the input absorbed and the output
+// squeezed in pieces of the given size.
+[[nodiscard]] nanobind::bytes shake256_in_pieces(const nanobind::bytes& data,
+                                                 const std::size_t output_size,
+                                                 const std::size_t piece_size) {
+  check_output_size(output_size);
+  if (piece_size == 0) {
+    raise_for_status(core::Status::invalid_length);
+  }
+  Octets output(output_size);
+  core::Shake256 state{};
+  const std::span<const std::uint8_t> input = view(data);
+  for (std::size_t offset = 0; offset < input.size(); offset += piece_size) {
+    const std::size_t size = std::min(piece_size, input.size() - offset);
+    raise_for_status(core::shake256_absorb(state, input.subspan(offset, size)));
+  }
+  const std::span<std::uint8_t> out{output};
+  for (std::size_t offset = 0; offset < out.size(); offset += piece_size) {
+    const std::size_t size = std::min(piece_size, out.size() - offset);
+    raise_for_status(core::shake256_squeeze(state, out.subspan(offset, size)));
+  }
+  return to_bytes(output);
+}
+
+[[nodiscard]] nanobind::bytes expand_message(const int suite, const nanobind::bytes& message,
+                                             const nanobind::bytes& dst,
+                                             const std::size_t output_size) {
+  check_output_size(output_size);
+  Octets output(output_size);
+  raise_for_status(
+      core::expand_message(ciphersuite_from_int(suite), view(message), view(dst), output));
+  return to_bytes(output);
+}
+
+[[nodiscard]] nanobind::bytes hash_to_scalar(const int suite, const nanobind::bytes& message,
+                                             const nanobind::bytes& dst) {
+  core::Scalar scalar{};
+  raise_for_status(
+      core::hash_to_scalar(ciphersuite_from_int(suite), view(message), view(dst), scalar));
+  return scalar_bytes(scalar);
+}
+
+[[nodiscard]] nanobind::bytes hash_to_curve_g1(const int suite, const nanobind::bytes& message,
+                                               const nanobind::bytes& dst) {
+  core::G1 point{};
+  raise_for_status(
+      core::hash_to_curve_g1(ciphersuite_from_int(suite), view(message), view(dst), point));
+  core::G1Affine affine{};
+  raise_for_status(core::g1_to_affine(point, affine));
+  return point_bytes(affine);
+}
+
+[[nodiscard]] nanobind::bytes interface_api_id(const int suite) {
+  return to_bytes(api_id_of(ciphersuite_from_int(suite)).view());
+}
+
+// create_generators(count, api_id), produced in two calls when split is
+// between 0 and count, to exercise the cached state.
+[[nodiscard]] std::vector<nanobind::bytes> create_generators(const int suite,
+                                                             const std::size_t count,
+                                                             const std::size_t split) {
+  if (count > core::max_generators || split > count) {
+    raise_for_status(core::Status::limit_exceeded);
+  }
+  const core::Ciphersuite ciphersuite = ciphersuite_from_int(suite);
+  const core::Dst api_id = api_id_of(ciphersuite);
+  std::vector<core::G1Affine> generators(count);
+  const std::span<core::G1Affine> all{generators};
+  core::GeneratorState state{};
+  raise_for_status(core::create_generators(ciphersuite, api_id.view(), state, all.first(split)));
+  raise_for_status(core::create_generators(ciphersuite, api_id.view(), state, all.subspan(split)));
+  std::vector<nanobind::bytes> result;
+  result.reserve(count);
+  std::ranges::transform(generators, std::back_inserter(result),
+                         [](const core::G1Affine& generator) { return point_bytes(generator); });
+  return result;
+}
+
+[[nodiscard]] nanobind::bytes fixed_point_p1(const int suite) {
+  core::G1Affine point{};
+  raise_for_status(core::fixed_point_p1(ciphersuite_from_int(suite), point));
+  return point_bytes(point);
+}
+
+[[nodiscard]] nanobind::bytes compute_p1(const int suite) {
+  core::G1Affine point{};
+  raise_for_status(core::compute_p1(ciphersuite_from_int(suite), point));
+  return point_bytes(point);
+}
+
+[[nodiscard]] std::vector<nanobind::bytes> messages_to_scalars(
+    const int suite, const std::vector<nanobind::bytes>& messages) {
+  if (messages.size() > core::max_messages) {
+    raise_for_status(core::Status::limit_exceeded);
+  }
+  const core::Ciphersuite ciphersuite = ciphersuite_from_int(suite);
+  const core::Dst api_id = api_id_of(ciphersuite);
+  std::vector<std::span<const std::uint8_t>> views;
+  views.reserve(messages.size());
+  std::ranges::transform(messages, std::back_inserter(views),
+                         [](const nanobind::bytes& message) { return view(message); });
+  std::vector<core::Scalar> scalars(messages.size());
+  raise_for_status(core::messages_to_scalars(ciphersuite, api_id.view(), views, scalars));
+  std::vector<nanobind::bytes> result;
+  result.reserve(scalars.size());
+  std::ranges::transform(scalars, std::back_inserter(result),
+                         [](const core::Scalar& scalar) { return scalar_bytes(scalar); });
+  return result;
+}
+
+// seeded_random_scalars of the draft's test vector section: the mocked
+// replacement for calculate_random_scalars.
+[[nodiscard]] std::vector<nanobind::bytes> seeded_random_scalars(const int suite,
+                                                                 const nanobind::bytes& seed,
+                                                                 const nanobind::bytes& dst,
+                                                                 const std::size_t count) {
+  if (count == 0 || count > core::xof_max_output_size / core::expand_len) {
+    raise_for_status(core::Status::limit_exceeded);
+  }
+  Octets uniform(count * core::expand_len);
+  raise_for_status(
+      core::expand_message(ciphersuite_from_int(suite), view(seed), view(dst), uniform));
+  const std::span<const std::uint8_t> all{uniform};
+  std::vector<nanobind::bytes> result;
+  result.reserve(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    core::Scalar scalar{};
+    raise_for_status(
+        core::scalar_from_wide_bytes(all.subspan(i * core::expand_len, core::expand_len), scalar));
+    result.push_back(scalar_bytes(scalar));
+  }
+  return result;
+}
+
+}  // namespace
+
+void register_test_hooks(const nanobind::handle module) {
+  nanobind::module_ hooks = nanobind::borrow<nanobind::module_>(module).def_submodule(
+      "test_hooks", "Test-only entry points. Absent from release builds.");
+  hooks.def("shake256", &shake256);
+  hooks.def("shake256_in_pieces", &shake256_in_pieces);
+  hooks.def("expand_message", &expand_message);
+  hooks.def("hash_to_scalar", &hash_to_scalar);
+  hooks.def("hash_to_curve_g1", &hash_to_curve_g1);
+  hooks.def("api_id", &interface_api_id);
+  hooks.def("create_generators", &create_generators);
+  hooks.def("fixed_point_p1", &fixed_point_p1);
+  hooks.def("compute_p1", &compute_p1);
+  hooks.def("messages_to_scalars", &messages_to_scalars);
+  hooks.def("seeded_random_scalars", &seeded_random_scalars);
+}
+
+}  // namespace pybbs::binding
