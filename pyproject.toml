@@ -62,8 +62,14 @@ sdist.exclude = [".github", ".gitignore", "fuzz/corpus"]
 provider = "scikit_build_core.metadata.regex"
 input = "src/pybbs/_version.py"
 
+# The test-only options are set explicitly, so that a build directory left
+# over from a test build cannot carry them into a wheel. scripts/check.sh and
+# the other scripts turn them on with --config-settings, which wins.
 [tool.scikit-build.cmake.define]
 PYBBS_BUILD_PYTHON = "ON"
+PYBBS_TEST_HOOKS = "OFF"
+PYBBS_COVERAGE = "OFF"
+PYBBS_SANITIZE = ""
 
 [tool.pytest.ini_options]
 minversion = "9.0"
