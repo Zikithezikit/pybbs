@@ -189,3 +189,24 @@ jobs:
             build/fuzz/fuzz_*-timeout-*
             build/fuzz/fuzz_*-oom-*
           if-no-files-found: ignore
+
+  # Every wheel and the sdist, built and tested as a release builds them.
+  wheels:
+    uses: $/.github/workflows/wheels.yml
+
+  # The one check that branch protection requires, so the list of jobs above
+  # can change without touching the repository settings.
+  all-green:
+    name: all jobs passed
+    if: always()
+    needs: [gate, test, sanitize, coverage, ctime, fuzz, wheels]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fail unless every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

@@ -20,3 +20,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Known-answer self-tests that run when the package is imported.
 - Support for the free-threaded build of CPython. The native functions
   release the GIL.
+- Wheels for Linux (glibc and musl, x86-64 and AArch64), macOS (Apple
+  silicon and Intel) and Windows (x64 and ARM64): one for CPython 3.11, one
+  abi3 wheel for 3.12 and newer, and one each for the free-threaded 3.14 and
+  3.15. On x86-64, blst chooses its ADX code at run time, so the wheels also
+  run on CPUs without ADX.
