@@ -83,16 +83,4 @@ Status write_g1(Writer& writer, const G1Affine& point) noexcept {
   return Status::ok;
 }
 
-Status write_g2(Writer& writer, const G2Affine& point) noexcept {
-  std::span<std::uint8_t> target;
-  if (const Status status = reserve(writer, g2_point_size, target); !is_ok(status)) {
-    return status;
-  }
-  if (const Status status = g2_to_bytes(point, target); !is_ok(status)) {
-    return status;
-  }
-  writer.used += g2_point_size;
-  return Status::ok;
-}
-
 }  // namespace pybbs::core

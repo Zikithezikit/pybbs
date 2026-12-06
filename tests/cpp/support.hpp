@@ -21,6 +21,9 @@
 
 namespace pybbs::core::testing {
 
+// A value of the enum that is not one of its enumerators.
+inline constexpr auto unknown_suite = static_cast<Ciphersuite>(7);
+
 using Octets = std::vector<std::uint8_t>;
 using MessageViews = std::vector<std::span<const std::uint8_t>>;
 

@@ -87,7 +87,9 @@ if(PYBBS_COVERAGE)
   if(MSVC)
     message(FATAL_ERROR "PYBBS_COVERAGE is only supported with GCC and Clang")
   endif()
-  target_compile_options(pybbs_flags INTERFACE --coverage -O0 -g)
+  # The counters are updated atomically because the tests call the core
+  # from many threads at once.
+  target_compile_options(pybbs_flags INTERFACE --coverage -fprofile-update=atomic -O0 -g)
   target_link_options(pybbs_flags INTERFACE --coverage)
 endif()
 

@@ -6,6 +6,7 @@ endif()
 
 # Coverage feedback has to come from the code under test, not only from the
 # harness.
+target_compile_options(pybbs_core_objects PRIVATE -fsanitize=fuzzer-no-link)
 target_compile_options(pybbs_core PRIVATE -fsanitize=fuzzer-no-link)
 target_compile_options(blst PRIVATE -fsanitize=fuzzer-no-link)
 

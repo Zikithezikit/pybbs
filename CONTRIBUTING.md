@@ -26,6 +26,18 @@ clang-format, clang-tidy, cppcheck, the coding standard check, ruff, mypy,
 and the Python tests against a build with test hooks enabled. CI runs the
 same script, and the tests on Linux, macOS and Windows.
 
+CI also runs these, which take longer or need other tools:
+
+| Script | What it checks | Needs |
+|---|---|---|
+| `scripts/sanitize.sh` | The Python tests against a module built with ASan, UBSan and leak checking | clang |
+| `scripts/coverage.sh` | Line coverage of the C++ core, at least 95% ([docs/coverage.md](docs/coverage.md)) | GCC, gcovr |
+| `scripts/ctime.sh` | KeyGen, Sign, Verify and ProofGen under valgrind with every secret marked undefined | valgrind |
+| `scripts/fuzz.sh [seconds]` | The libFuzzer harnesses, 60 seconds each by default | clang |
+
+`sanitize.sh` and `coverage.sh` install a special build into the active
+virtualenv, so run `scripts/check.sh` afterwards to get the normal one back.
+
 ## Layout
 
 | Path | Contents |
@@ -34,7 +46,7 @@ same script, and the tests on Linux, macOS and Windows.
 | `src/bindings` | The nanobind module `pybbs._native`. The only code that touches Python objects. |
 | `src/pybbs` | The public Python API. |
 | `extern/blst` | blst, vendored unmodified at the release named in `extern/blst.json`. |
-| `tests` | pytest suite; `tests/cpp` holds the C++ unit tests. |
+| `tests` | pytest suite; `tests/cpp` holds the C++ unit and fault tests, `tests/ctime` the constant-time test. |
 | `tools/check_power_of_ten.py` | Checks for the coding standard. |
 
 ## Rules
@@ -53,7 +65,9 @@ that matter most in review:
   undisclosed message or the signature inside ProofGen is secret. No
   branches, table lookups or early exits on secret data. Secret scalar
   multiplications run over all 255 bits. Secret intermediates are wiped on
-  every path out of a function. Compare secrets in constant time.
+  every path out of a function. Compare secrets in constant time. A branch
+  on the result of a validity check of a secret goes through `declassify`
+  (`src/core/declassify.hpp`); `scripts/ctime.sh` reports any other branch.
 - **Validate before you compute.** Lengths, limits and indexes are checked
   before any hashing or group operation, and again at each layer boundary.
 - **Randomness** comes from the operating system. A failure is an error;

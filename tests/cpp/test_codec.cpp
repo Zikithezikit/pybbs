@@ -45,7 +45,6 @@ TEST_CASE("the writer refuses what does not fit and writes nothing") {
   CHECK(write_uint(writer, 1, 8) == Status::buffer_too_small);
   CHECK(write_scalar(writer, scalar_of(1)) == Status::buffer_too_small);
   CHECK(write_g1(writer, base_g1()) == Status::buffer_too_small);
-  CHECK(write_g2(writer, G2Affine{}) == Status::buffer_too_small);
   CHECK(writer.used == 6);
   CHECK(write_uint(writer, 0x0102, 2) == Status::ok);
   CHECK(write_uint(writer, 0xffff, 2) == Status::ok);
@@ -77,7 +76,6 @@ TEST_CASE("the writer passes on encoding errors") {
   std::array<std::uint8_t, 200> buffer{};
   Writer writer{.buffer = buffer};
   CHECK(write_g1(writer, G1Affine{}) == Status::invalid_point);
-  CHECK(write_g2(writer, G2Affine{}) == Status::invalid_point);
   CHECK(writer.used == 0);
   std::vector<std::uint8_t> large(max_hash_input_size + 1);
   CHECK(write_octets(writer, large) == Status::limit_exceeded);
