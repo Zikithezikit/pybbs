@@ -1,0 +1,29 @@
+# Weekly version updates, opened against dev like every other pull request.
+version: 2
+updates:
+  # The actions used by the workflows, pinned by commit.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Build and test tooling only: the package has no Python dependencies.
+  # scikit-build-core and nanobind are also pinned in pyproject.toml and are
+  # moved by hand, together with the stub and the third-party notices.
+  - package-ecosystem: pip
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    ignore:
+      - dependency-name: scikit-build-core
+      - dependency-name: nanobind
+    open-pull-requests-limit: 5

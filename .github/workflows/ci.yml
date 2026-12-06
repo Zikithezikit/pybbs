@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The same script contributors run before they push.
+  gate:
+    name: gate (scripts/check.sh)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Create the virtualenv
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned tools
+        run: python -m pip install --require-hashes -r requirements-dev.txt
+      - name: Check that extern/blst is the pinned upstream tree
+        run: python scripts/vendor_blst.py --check
+      - name: Run the gate
+        run: scripts/check.sh
+
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025, windows-11-arm]
+        python: ['3.11', '3.15', '3.15t']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Create the virtualenv
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          if [ -d "$RUNNER_TEMP/venv/Scripts" ]; then BIN=Scripts; else BIN=bin; fi
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/venv/$BIN" >> "$GITHUB_PATH"
+      - name: Install the pinned test requirements
+        run: python -m pip install --require-hashes -r requirements-test.txt
+      - name: Fetch the external test vectors
+        shell: bash
+        run: if [ -f scripts/fetch_vectors.py ]; then python scripts/fetch_vectors.py; fi
+      - name: Build and run the C++ unit tests
+        shell: bash
+        run: |
+          cmake -S . -B build/unit -DCMAKE_BUILD_TYPE=Release -DPYBBS_BUILD_TESTS=ON -DPYBBS_TEST_HOOKS=ON
+          cmake --build build/unit --config Release --parallel
+          ctest --test-dir build/unit -C Release --output-on-failure
+      - name: Build and install the package (test hooks on)
+        run: python -m pip install --no-build-isolation --no-deps --config-settings=cmake.define.PYBBS_TEST_HOOKS=ON .
+      - name: pytest
+        run: python -m pytest

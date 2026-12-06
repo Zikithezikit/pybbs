@@ -1,0 +1,49 @@
+# Every enabled check is an error. A check is switched off only with a reason
+# written next to it here, never by a NOLINT without one in the code.
+Checks: >
+  -*,
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  concurrency-*,
+  cppcoreguidelines-*,
+  hicpp-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -modernize-use-trailing-return-type,
+  -readability-identifier-length,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-pro-type-member-init,
+  -hicpp-member-init,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-magic-numbers,
+  -hicpp-signed-bitwise,
+  -readability-avoid-nested-conditional-operator,
+  -misc-include-cleaner,
+  -portability-avoid-pragma-once
+# Reasons for the exclusions above:
+#   modernize-use-trailing-return-type   style preference only.
+#   readability-identifier-length        the draft's own names (e, r, c, L, U) are short.
+#   bugprone-easily-swappable-parameters fires on every (points, scalars) and (in, out) pair.
+#   *-member-init                        blst's C structs are value-initialized at the point of use.
+#   *-magic-numbers                      sizes and tags are named constants in limits.hpp; the check
+#                                        also flags test vectors and byte-layout arithmetic.
+#   hicpp-signed-bitwise                 fires on promoted uint8_t operands, which are not signed data.
+#   readability-avoid-nested-conditional-operator  none are used; the check flags constant-time selects.
+#   misc-include-cleaner                 wants <blst.h> internals and libc headers named directly.
+#   portability-avoid-pragma-once        #pragma once is the include guard this code base uses;
+#                                        GCC, Clang and MSVC all support it.
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/src/(core|bindings)/.*'
+FormatStyle: file
+CheckOptions:
+  readability-function-size.LineThreshold: 60
+  readability-function-size.StatementThreshold: 80
+  readability-function-size.BranchThreshold: 30
+  readability-function-size.ParameterThreshold: 10
+  readability-function-size.NestingThreshold: 4
+  readability-function-cognitive-complexity.Threshold: 40
+  misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true
