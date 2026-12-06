@@ -16,6 +16,7 @@ from pybbs._errors import (
 from pybbs._keys import generate_secret_key, keygen, sk_to_pk
 from pybbs._proofs import proof_gen, proof_verify
 from pybbs._signatures import sign, verify
+from pybbs._typed import PublicKey, SecretKey
 from pybbs._version import __version__
 
 __all__ = [
@@ -25,7 +26,9 @@ __all__ = [
     "InvalidInputError",
     "InvalidSignatureError",
     "KeyMismatchError",
+    "PublicKey",
     "RandomnessError",
+    "SecretKey",
     "SelfTestError",
     "__version__",
     "generate_secret_key",

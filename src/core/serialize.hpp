@@ -1,6 +1,6 @@
 // Writing octet strings into a buffer the caller provides.
 //
-// This is the draft's serialize operation (section 4.2.4.1), element by
+// This is the draft's serialize operation (section 4.2.5.1), element by
 // element, plus raw octets for the hash inputs that are concatenations.
 
 #pragma once

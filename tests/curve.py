@@ -3,7 +3,7 @@
 The tests need points with a known defect: off the curve, or on the curve
 but outside the prime-order subgroup. This module finds x coordinates of
 either kind and writes them in the compressed form of the draft (appendix
-B.3). It is independent of blst.
+B.2.1). It is independent of blst.
 """
 
 from __future__ import annotations

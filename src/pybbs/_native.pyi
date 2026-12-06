@@ -15,6 +15,11 @@ def generate_secret_key(suite: int, /) -> bytes:
 def sk_to_pk(secret_key: bytes | bytearray, /) -> bytes:
     """SkToPk of the draft. Returns the 96-octet public key."""
 
+def check_public_key(public_key: bytes, /) -> None:
+    """
+    Raises InvalidInputError unless public_key is a valid encoded public key.
+    """
+
 def sign(suite: int, secret_key: bytes | bytearray, public_key: bytes, header: bytes, messages: Sequence[bytes], /) -> bytes:
     """Sign of the draft. Raises for every input it does not accept."""
 
