@@ -130,6 +130,33 @@ Status g1_to_bytes(const G1Affine& point, const std::span<std::uint8_t> out) noe
   return Status::ok;
 }
 
+Status g2_from_bytes(const std::span<const std::uint8_t> in, G2Affine& out) noexcept {
+  if (in.size() != g2_point_size) {
+    return Status::invalid_length;
+  }
+  // As for G1: this accepts the identity and points outside G2.
+  if (blst_p2_uncompress(&out.value, in.data()) != BLST_SUCCESS) {
+    out = G2Affine{};
+    return Status::invalid_point;
+  }
+  if (blst_p2_affine_is_inf(&out.value) || !blst_p2_affine_in_g2(&out.value)) {
+    out = G2Affine{};
+    return Status::invalid_point;
+  }
+  return Status::ok;
+}
+
+Status g2_to_bytes(const G2Affine& point, const std::span<std::uint8_t> out) noexcept {
+  if (out.size() != g2_point_size) {
+    return Status::invalid_length;
+  }
+  if (blst_p2_affine_is_inf(&point.value) || !blst_p2_affine_on_curve(&point.value)) {
+    return Status::invalid_point;
+  }
+  blst_p2_affine_compress(out.data(), &point.value);
+  return Status::ok;
+}
+
 Status g1_equal(const G1Affine& a, const G1Affine& b, bool& equal) noexcept {
   equal = false;
   if (blst_p1_affine_is_inf(&a.value) || blst_p1_affine_is_inf(&b.value)) {

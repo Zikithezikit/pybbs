@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pybbs import _native
+from pybbs._ciphersuite import Ciphersuite
 from pybbs._errors import (
     BbsError,
     InternalError,
@@ -12,10 +13,12 @@ from pybbs._errors import (
     RandomnessError,
     SelfTestError,
 )
+from pybbs._keys import generate_secret_key, keygen, sk_to_pk
 from pybbs._version import __version__
 
 __all__ = [
     "BbsError",
+    "Ciphersuite",
     "InternalError",
     "InvalidInputError",
     "InvalidSignatureError",
@@ -23,6 +26,9 @@ __all__ = [
     "RandomnessError",
     "SelfTestError",
     "__version__",
+    "generate_secret_key",
+    "keygen",
+    "sk_to_pk",
 ]
 
 # Refuse to load a build whose known-answer tests fail. SelfTestError is an

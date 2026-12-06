@@ -69,7 +69,7 @@ python -m pip install --quiet --no-build-isolation --no-deps \
 step "mypy"
 python -m mypy
 
-step "pytest"
-python -m pytest
+step "pytest (Python coverage has to be 100%)"
+python -m pytest --cov --cov-report=term
 
 printf '\nAll checks passed.\n'

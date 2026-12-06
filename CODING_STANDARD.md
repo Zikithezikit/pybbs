@@ -152,5 +152,7 @@ A deviation that is not in this table is a bug.
 | D-04 | 8 | `src/bindings/module.cpp` | `NB_MODULE` is a function-like macro from nanobind. A CPython extension needs its init function declared this way. | It is used once. |
 | D-05 | 9 | `src/core/blst_adapter.cpp` | blst is a C library. Its functions take raw pointers, and the multi-pairing takes arrays of pointers. | All calls into blst are in this one file. The arrays are `std::array` objects built next to the call from references the caller passed in. |
 | D-06 | 8 | `tests/cpp` | doctest is macro based. | Test code only. Nothing in `src/` includes it. |
+| D-07 | 6 | `src/bindings/random_source_hooked.cpp` | A function-local static `std::atomic<bool>` makes the next request for random octets fail, so that tests can reach the error path of the OS generator. | The file is compiled only when `PYBBS_TEST_HOOKS` is on. A release build links `random_source.cpp`, which has no state, and a test checks that the release module has no test hooks. |
+| D-08 | 9, 3 | `fuzz` | libFuzzer calls `LLVMFuzzerTestOneInput` with a pointer and a length, and the proof harness sizes a `std::vector` from the input. | Test code only. The pointer is turned into a `std::span` in one place, `fuzz/fuzz_input.hpp`. |
 
 When a later change adds a deviation, it adds the row in the same commit.

@@ -10,19 +10,26 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <span>
+#include <string>
 #include <vector>
 
+#include <nanobind/stl/map.h>
+#include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
 #include "convert.hpp"
 #include "core/blst_adapter.hpp"
 #include "core/ciphersuite.hpp"
+#include "core/codec.hpp"
 #include "core/generators.hpp"
 #include "core/hash.hpp"
 #include "core/keccak.hpp"
+#include "core/keys.hpp"
 #include "core/limits.hpp"
 #include "errors.hpp"
+#include "random_source.hpp"
 
 namespace pybbs::binding {
 
@@ -197,6 +204,62 @@ void check_output_size(const std::size_t output_size) {
   return result;
 }
 
+// The three decoders, each followed by its encoder. A valid input comes
+// back unchanged, an invalid one raises InvalidInputError.
+[[nodiscard]] nanobind::bytes recode_public_key(const nanobind::bytes& octets) {
+  core::G2Affine point{};
+  raise_for_status(core::octets_to_pubkey(view(octets), point));
+  std::array<std::uint8_t, core::public_key_size> encoded{};
+  raise_for_status(core::pubkey_to_octets(point, encoded));
+  return to_bytes(encoded);
+}
+
+[[nodiscard]] nanobind::bytes recode_signature(const nanobind::bytes& octets) {
+  core::Signature signature{};
+  raise_for_status(core::octets_to_signature(view(octets), signature));
+  std::array<std::uint8_t, core::signature_size> encoded{};
+  raise_for_status(core::signature_to_octets(signature, encoded));
+  return to_bytes(encoded);
+}
+
+[[nodiscard]] nanobind::bytes recode_proof(const nanobind::bytes& octets) {
+  const std::span<const std::uint8_t> input = view(octets);
+  std::size_t count = 0;
+  raise_for_status(core::proof_undisclosed_count(input.size(), count));
+  std::vector<core::Scalar> undisclosed(count);
+  core::Proof proof{};
+  raise_for_status(core::octets_to_proof(input, proof, undisclosed));
+  Octets encoded(input.size());
+  raise_for_status(core::proof_to_octets(proof, undisclosed, encoded));
+  return to_bytes(encoded);
+}
+
+[[nodiscard]] nanobind::bytes default_key_dst(const int suite) {
+  core::Dst dst{};
+  raise_for_status(core::default_key_dst(ciphersuite_from_int(suite), dst));
+  return to_bytes(dst.view());
+}
+
+// The limits of the core, for the test that keeps the Python copy in step.
+[[nodiscard]] std::map<std::string, std::size_t> limits() {
+  return {
+      {"MAX_MESSAGES", core::max_messages},
+      {"MAX_MESSAGE_SIZE", core::max_message_size},
+      {"MAX_HEADER_SIZE", core::max_header_size},
+      {"MAX_PRESENTATION_HEADER_SIZE", core::max_presentation_header_size},
+      {"MAX_TOTAL_MESSAGE_SIZE", core::max_total_message_size},
+      {"MIN_KEY_MATERIAL_SIZE", core::min_key_material_size},
+      {"MAX_KEY_MATERIAL_SIZE", core::max_key_material_size},
+      {"MAX_KEY_INFO_SIZE", core::max_key_info_size},
+      {"MAX_KEY_DST_SIZE", core::max_dst_size},
+      {"SECRET_KEY_SIZE", core::secret_key_size},
+      {"PUBLIC_KEY_SIZE", core::public_key_size},
+      {"SIGNATURE_SIZE", core::signature_size},
+      {"PROOF_SIZE_FLOOR", core::proof_size_floor},
+      {"SCALAR_SIZE", core::scalar_size},
+  };
+}
+
 }  // namespace
 
 void register_test_hooks(const nanobind::handle module) {
@@ -213,6 +276,12 @@ void register_test_hooks(const nanobind::handle module) {
   hooks.def("compute_p1", &compute_p1);
   hooks.def("messages_to_scalars", &messages_to_scalars);
   hooks.def("seeded_random_scalars", &seeded_random_scalars);
+  hooks.def("recode_public_key", &recode_public_key);
+  hooks.def("recode_signature", &recode_signature);
+  hooks.def("recode_proof", &recode_proof);
+  hooks.def("default_key_dst", &default_key_dst);
+  hooks.def("limits", &limits);
+  hooks.def("set_random_failure", &set_random_failure);
 }
 
 }  // namespace pybbs::binding
