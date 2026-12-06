@@ -8,6 +8,7 @@ value that was rejected.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import pairwise
 
 from pybbs import _limits
 from pybbs._ciphersuite import NATIVE_NUMBERS, Ciphersuite
@@ -84,3 +85,53 @@ def check_message_limits(name: str, messages: list[bytes]) -> None:
             "bytes in total"
         )
         raise InvalidInputError(msg)
+
+
+def check_indexes(name: str, value: object) -> list[int]:
+    """Return the indexes as a new list if value is a sequence of ints.
+
+    bool is a subclass of int but never an index, so it is refused.
+    """
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes, bytearray)):
+        msg = f"{name} must be a sequence of ints, not {type(value).__name__}"
+        raise TypeError(msg)
+    items = list(value)
+    for item in items:
+        if not isinstance(item, int) or isinstance(item, bool):
+            msg = f"each of the {name} must be an int, not {type(item).__name__}"
+            raise TypeError(msg)
+    return items
+
+
+def indexes_fit(indexes: list[int], message_count: int) -> bool:
+    """Tell whether the indexes are strictly ascending and each below message_count.
+
+    Unsorted input is refused, not sorted: the order is part of what the
+    caller means.
+    """
+    return all(0 <= index < message_count for index in indexes) and all(
+        first < second for first, second in pairwise(indexes)
+    )
+
+
+def check_index_values(name: str, indexes: list[int], message_count: int) -> None:
+    """Raise InvalidInputError unless indexes_fit."""
+    if not indexes_fit(indexes, message_count):
+        msg = (
+            f"{name} must be strictly ascending, without repeats, and each at least 0 "
+            f"and below the number of messages, {message_count}"
+        )
+        raise InvalidInputError(msg)
+
+
+def undisclosed_count(proof_size: int) -> int | None:
+    """Return the number of undisclosed messages a proof of this length holds.
+
+    None means the length is not 272 + 32 * U, or U is above the message
+    limit.
+    """
+    extra = proof_size - _limits.PROOF_SIZE_FLOOR
+    if extra < 0 or extra % _limits.SCALAR_SIZE != 0:
+        return None
+    count = extra // _limits.SCALAR_SIZE
+    return count if count <= _limits.MAX_MESSAGES else None

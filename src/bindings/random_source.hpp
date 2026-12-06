@@ -10,14 +10,22 @@
 #include <cstdint>
 #include <span>
 
+#include "core/ciphersuite.hpp"
 #include "core/status.hpp"
 
 namespace pybbs::binding {
 
 [[nodiscard]] core::Status random_bytes(std::span<std::uint8_t> out) noexcept;
 
-// Test builds only: makes random_bytes fail until it is switched off again.
-// Defined in random_source_hooked.cpp and nowhere else.
+// Test builds only, defined in random_source_hooked.cpp and nowhere else.
+//
+// set_random_failure makes random_bytes fail until it is switched off
+// again. use_seeded_random makes it return expand_message(suite, seed, dst,
+// length), the mocked random scalars of the draft's proof fixtures, until
+// use_os_random is called.
 void set_random_failure(bool enabled) noexcept;
+void use_seeded_random(core::Ciphersuite suite, std::span<const std::uint8_t> seed,
+                       std::span<const std::uint8_t> dst);
+void use_os_random();
 
 }  // namespace pybbs::binding

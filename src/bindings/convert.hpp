@@ -25,6 +25,12 @@ namespace pybbs::binding {
 [[nodiscard]] std::vector<std::span<const std::uint8_t>> views_of(
     const std::vector<nanobind::bytes>& messages);
 
+// Reads a list of disclosed indexes. Raises TypeError for an item that is
+// not an int, or is a bool. Returns false, with out incomplete, for a list
+// longer than max_messages and for an index that is negative or does not
+// fit: the caller treats both as invalid indexes.
+[[nodiscard]] bool read_indexes(const nanobind::list& list, std::vector<std::size_t>& out);
+
 // The Python package passes the value of its Ciphersuite enum. Raises
 // ValueError for any other number.
 [[nodiscard]] core::Ciphersuite ciphersuite_from_int(int value);

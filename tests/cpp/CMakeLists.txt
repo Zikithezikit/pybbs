@@ -17,6 +17,7 @@ add_executable(core_tests
   test_codec.cpp
   test_hash.cpp
   test_keccak.cpp
+  test_proof.cpp
   test_selftest.cpp
   test_signature.cpp
 )

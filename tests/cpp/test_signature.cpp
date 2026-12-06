@@ -13,53 +13,14 @@
 #include "core/keys.hpp"
 #include "core/limits.hpp"
 #include "core/signature.hpp"
+#include "support.hpp"
 
 using namespace pybbs::core;
+using namespace pybbs::core::testing;
 
 namespace {
 
 constexpr auto suite = Ciphersuite::bls12_381_sha_256;
-using Octets = std::vector<std::uint8_t>;
-using MessageViews = std::vector<std::span<const std::uint8_t>>;
-
-// r - 1, the largest valid scalar.
-constexpr std::array<std::uint8_t, scalar_size> r_minus_one{
-    0x73, 0xed, 0xa7, 0x53, 0x29, 0x9d, 0x7d, 0x48, 0x33, 0x39, 0xd8, 0x08, 0x09, 0xa1, 0xd8, 0x05,
-    0x53, 0xbd, 0xa4, 0x02, 0xff, 0xfe, 0x5b, 0xfe, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00,
-};
-
-std::array<std::uint8_t, scalar_size> scalar_octets(const std::uint8_t value) {
-  std::array<std::uint8_t, scalar_size> octets{};
-  octets.back() = value;
-  return octets;
-}
-
-Scalar scalar_of(const std::span<const std::uint8_t> octets) {
-  Scalar scalar{};
-  REQUIRE(scalar_from_bytes(octets, scalar) == Status::ok);
-  return scalar;
-}
-
-std::array<std::uint8_t, public_key_size> public_key_of(const Scalar& secret_key) {
-  G2Affine point{};
-  REQUIRE(sk_to_pk(secret_key, point) == Status::ok);
-  std::array<std::uint8_t, public_key_size> octets{};
-  REQUIRE(pubkey_to_octets(point, octets) == Status::ok);
-  return octets;
-}
-
-Dst api_id_of() {
-  Dst api_id{};
-  REQUIRE(make_api_id(suite, api_id) == Status::ok);
-  return api_id;
-}
-
-std::vector<G1Affine> generators_for(const std::size_t message_count) {
-  std::vector<G1Affine> generators(message_count + 1);
-  GeneratorState state{};
-  REQUIRE(create_generators(suite, api_id_of().view(), state, generators) == Status::ok);
-  return generators;
-}
 
 // The inputs of one call to sign or verify, with working space.
 struct Call {
@@ -68,7 +29,7 @@ struct Call {
   std::vector<Octets> message_octets{{}, {1, 2, 3}, Octets(100, 0xa5)};
   MessageViews messages{message_octets.begin(), message_octets.end()};
   Octets header{0x11, 0x22};
-  std::vector<G1Affine> generators = generators_for(messages.size());
+  std::vector<G1Affine> generators = generators_for(suite, messages.size());
   std::vector<Scalar> scalars = std::vector<Scalar>(messages.size());
   Octets scratch = Octets(signature_scratch_size(messages.size(), header.size()));
   std::array<std::uint8_t, signature_size> signature{};
@@ -82,10 +43,6 @@ struct Call {
                                scratch);
   }
 };
-
-bool all_zero(const std::span<const std::byte> octets) {
-  return std::ranges::all_of(octets, [](const std::byte octet) { return octet == std::byte{0}; });
-}
 
 }  // namespace
 
@@ -193,17 +150,18 @@ TEST_CASE("calculate_domain checks its inputs") {
   Call call;
   Scalar domain{};
   CHECK(calculate_domain(suite, std::span{call.public_key}.first(95), call.generators, call.header,
-                         api_id_of().view(), call.scratch, domain) == Status::invalid_length);
-  CHECK(calculate_domain(suite, call.public_key, {}, call.header, api_id_of().view(), call.scratch,
-                         domain) == Status::invalid_length);
+                         api_id_of(suite).view(), call.scratch, domain) == Status::invalid_length);
+  CHECK(calculate_domain(suite, call.public_key, {}, call.header, api_id_of(suite).view(),
+                         call.scratch, domain) == Status::invalid_length);
   const std::vector<G1Affine> too_many(max_generators + 1, call.generators.front());
-  CHECK(calculate_domain(suite, call.public_key, too_many, call.header, api_id_of().view(),
+  CHECK(calculate_domain(suite, call.public_key, too_many, call.header, api_id_of(suite).view(),
                          call.scratch, domain) == Status::limit_exceeded);
   const Octets long_header(max_header_size + 1);
-  CHECK(calculate_domain(suite, call.public_key, call.generators, long_header, api_id_of().view(),
-                         call.scratch, domain) == Status::limit_exceeded);
-  CHECK(calculate_domain(suite, call.public_key, call.generators, call.header, api_id_of().view(),
-                         std::span{call.scratch}.first(100), domain) == Status::buffer_too_small);
+  CHECK(calculate_domain(suite, call.public_key, call.generators, long_header,
+                         api_id_of(suite).view(), call.scratch, domain) == Status::limit_exceeded);
+  CHECK(calculate_domain(suite, call.public_key, call.generators, call.header,
+                         api_id_of(suite).view(), std::span{call.scratch}.first(100),
+                         domain) == Status::buffer_too_small);
 }
 
 TEST_CASE("compute_b needs one generator more than messages") {
@@ -235,7 +193,7 @@ TEST_CASE("CoreSign refuses SK + e = 0 and A = identity") {
 
 TEST_CASE("CoreVerify rejects a signature with A * e = B") {
   Call call;
-  const Dst api_id = api_id_of();
+  const Dst api_id = api_id_of(suite);
   REQUIRE(messages_to_scalars(suite, api_id.view(), call.messages, call.scalars) == Status::ok);
   Scalar domain{};
   REQUIRE(calculate_domain(suite, call.public_key, call.generators, call.header, api_id.view(),
@@ -258,7 +216,7 @@ TEST_CASE("CoreVerify rejects a signature with A * e = B") {
 
 TEST_CASE("the core operations check the generator count and the scratch space") {
   Call call;
-  const Dst api_id = api_id_of();
+  const Dst api_id = api_id_of(suite);
   const Scalar key = scalar_of(call.secret_key);
   Signature signature{};
   const std::span<const G1Affine> short_generators = std::span{call.generators}.first(2);

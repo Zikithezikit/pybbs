@@ -12,6 +12,7 @@
 #include "core/status.hpp"
 #include "errors.hpp"
 #include "keys.hpp"
+#include "proof.hpp"
 #include "signature.hpp"
 #include "test_hooks.hpp"
 
@@ -34,5 +35,6 @@ NB_MODULE(_native, module) {
              "Run the known-answer self-tests. Raises SelfTestError if one fails.");
   pybbs::binding::register_key_functions(module);
   pybbs::binding::register_signature_functions(module);
+  pybbs::binding::register_proof_functions(module);
   pybbs::binding::register_test_hooks(module);
 }

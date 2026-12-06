@@ -28,6 +28,7 @@
 #include "core/keccak.hpp"
 #include "core/keys.hpp"
 #include "core/limits.hpp"
+#include "core/proof.hpp"
 #include "core/signature.hpp"
 #include "errors.hpp"
 #include "generator_cache.hpp"
@@ -204,6 +205,63 @@ void check_output_size(const std::size_t output_size) {
   return {scalar_bytes(domain), point_bytes(b_affine)};
 }
 
+// The domain, T1, T2 and the challenge that ProofVerify computes for a
+// proof. For a valid proof they are the values ProofGen computed, which the
+// proof fixtures list as trace values.
+[[nodiscard]] std::vector<nanobind::bytes> proof_trace(
+    const int suite, const nanobind::bytes& public_key, const nanobind::bytes& proof,
+    const nanobind::bytes& header, const nanobind::bytes& presentation_header,
+    const std::vector<nanobind::bytes>& disclosed_messages,
+    const std::vector<std::size_t>& disclosed_indexes) {
+  const core::Ciphersuite ciphersuite = ciphersuite_from_int(suite);
+  const core::Dst api_id = api_id_of(ciphersuite);
+  std::size_t undisclosed = 0;
+  raise_for_status(core::proof_undisclosed_count(proof.size(), undisclosed));
+  const std::vector<std::span<const std::uint8_t>> views = views_of(disclosed_messages);
+  raise_for_status(core::check_messages(views));
+  const std::size_t message_count = undisclosed + views.size();
+  raise_for_status(core::check_disclosed_indexes(disclosed_indexes, message_count));
+  std::vector<core::Scalar> disclosed(views.size());
+  std::vector<core::Scalar> commitments(undisclosed);
+  std::vector<core::G1Affine> points(message_count + core::t2_extra_terms);
+  std::vector<core::Scalar> scalars(message_count + core::t2_extra_terms);
+  std::vector<std::uint64_t> msm_scratch(core::g1_msm_scratch_size(points.size()));
+  Octets scratch(core::proof_scratch_size(message_count, views.size(), header.size(),
+                                          presentation_header.size()));
+  const core::ProofVerifyWorkspace workspace{
+      .disclosed_scalars = disclosed,
+      .commitments = commitments,
+      .msm_points = points,
+      .msm_scalars = scalars,
+      .msm_scratch = msm_scratch,
+      .scratch = scratch,
+  };
+  core::Proof decoded{};
+  raise_for_status(core::octets_to_proof(view(proof), decoded, commitments));
+  raise_for_status(core::messages_to_scalars(ciphersuite, api_id.view(), views, disclosed));
+  Generators generators;
+  raise_for_status(cached_generators(ciphersuite, message_count + 1, generators));
+  core::ProofInitResult init{};
+  raise_for_status(core::proof_verify_init(
+      ciphersuite, view(public_key), decoded, std::span{*generators}.first(message_count + 1),
+      view(header), disclosed_indexes, api_id.view(), workspace, init));
+  core::Scalar challenge{};
+  raise_for_status(core::proof_challenge(ciphersuite, init, disclosed_indexes, disclosed,
+                                         view(presentation_header), api_id.view(), scratch,
+                                         challenge));
+  return {
+      scalar_bytes(init.domain),
+      point_bytes(init.t1),
+      point_bytes(init.t2),
+      scalar_bytes(challenge),
+  };
+}
+
+void hook_use_seeded_random(const int suite, const nanobind::bytes& seed,
+                            const nanobind::bytes& dst) {
+  use_seeded_random(ciphersuite_from_int(suite), view(seed), view(dst));
+}
+
 // seeded_random_scalars of the draft's test vector section: the mocked
 // replacement for calculate_random_scalars.
 [[nodiscard]] std::vector<nanobind::bytes> seeded_random_scalars(const int suite,
@@ -301,6 +359,9 @@ void register_test_hooks(const nanobind::handle module) {
   hooks.def("messages_to_scalars", &messages_to_scalars);
   hooks.def("seeded_random_scalars", &seeded_random_scalars);
   hooks.def("signature_trace", &signature_trace);
+  hooks.def("proof_trace", &proof_trace);
+  hooks.def("use_seeded_random", &hook_use_seeded_random);
+  hooks.def("use_os_random", &use_os_random);
   hooks.def("recode_public_key", &recode_public_key);
   hooks.def("recode_signature", &recode_signature);
   hooks.def("recode_proof", &recode_proof);

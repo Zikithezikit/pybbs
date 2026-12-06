@@ -108,52 +108,6 @@ constexpr std::string_view hash_to_scalar_suffix = "H2S_";
   return finish_signature(secret_key, e, b.get(), out);
 }
 
-// Step 3 of CoreVerify: h(A, W) * h(A * e - B, BP2) is the identity.
-[[nodiscard]] Status check_pairing(const G2Affine& w, const Signature& signature, G1& b) noexcept {
-  G1 a{};
-  if (const Status status = g1_from_affine(signature.a, a); !is_ok(status)) {
-    return status;
-  }
-  Secret<G1> difference;
-  if (const Status status = g1_mult_ct(a, signature.e, difference.get()); !is_ok(status)) {
-    return status;
-  }
-  if (const Status status = g1_negate(b); !is_ok(status)) {
-    return status;
-  }
-  if (const Status status = g1_add(difference.get(), b, difference.get()); !is_ok(status)) {
-    return status;
-  }
-  // A * e = B means the secret key is zero, which no public key encodes.
-  bool is_identity = false;
-  if (const Status status = g1_is_identity(difference.get(), is_identity); !is_ok(status)) {
-    return status;
-  }
-  if (is_identity) {
-    return Status::verification_failed;
-  }
-  Secret<G1Affine> difference_affine;
-  if (const Status status = g1_to_affine(difference.get(), difference_affine.get());
-      !is_ok(status)) {
-    return status;
-  }
-  G2 base{};
-  G2Affine base_affine{};
-  if (const Status status = g2_generator(base); !is_ok(status)) {
-    return status;
-  }
-  if (const Status status = g2_to_affine(base, base_affine); !is_ok(status)) {
-    return status;
-  }
-  bool is_one = false;
-  if (const Status status =
-          pairing_product_is_one(signature.a, w, difference_affine.get(), base_affine, is_one);
-      !is_ok(status)) {
-    return status;
-  }
-  return is_one ? Status::ok : Status::verification_failed;
-}
-
 // The part of sign that works on the decoded secret key.
 [[nodiscard]] Status sign_with_key(const Ciphersuite suite, const Scalar& secret_key,
                                    const std::span<const std::uint8_t> public_key,
@@ -327,6 +281,55 @@ Status core_sign(const Ciphersuite suite, const Scalar& secret_key,
   return status;
 }
 
+Status check_signature_pairing(const G2Affine& w, const Signature& signature,
+                               const G1& b) noexcept {
+  G1 a{};
+  if (const Status status = g1_from_affine(signature.a, a); !is_ok(status)) {
+    return status;
+  }
+  Secret<G1> difference;
+  if (const Status status = g1_mult_ct(a, signature.e, difference.get()); !is_ok(status)) {
+    return status;
+  }
+  Secret<G1> minus_b;
+  minus_b.get() = b;
+  if (const Status status = g1_negate(minus_b.get()); !is_ok(status)) {
+    return status;
+  }
+  if (const Status status = g1_add(difference.get(), minus_b.get(), difference.get());
+      !is_ok(status)) {
+    return status;
+  }
+  // A * e = B means the secret key is zero, which no public key encodes.
+  bool is_identity = false;
+  if (const Status status = g1_is_identity(difference.get(), is_identity); !is_ok(status)) {
+    return status;
+  }
+  if (is_identity) {
+    return Status::verification_failed;
+  }
+  Secret<G1Affine> difference_affine;
+  if (const Status status = g1_to_affine(difference.get(), difference_affine.get());
+      !is_ok(status)) {
+    return status;
+  }
+  G2 base{};
+  G2Affine base_affine{};
+  if (const Status status = g2_generator(base); !is_ok(status)) {
+    return status;
+  }
+  if (const Status status = g2_to_affine(base, base_affine); !is_ok(status)) {
+    return status;
+  }
+  bool is_one = false;
+  if (const Status status =
+          pairing_product_is_one(signature.a, w, difference_affine.get(), base_affine, is_one);
+      !is_ok(status)) {
+    return status;
+  }
+  return is_one ? Status::ok : Status::verification_failed;
+}
+
 Status core_verify(const Ciphersuite suite, const std::span<const std::uint8_t> public_key,
                    const G2Affine& w, const Signature& signature,
                    const std::span<const G1Affine> generators,
@@ -351,7 +354,7 @@ Status core_verify(const Ciphersuite suite, const std::span<const std::uint8_t> 
       !is_ok(status)) {
     return status;
   }
-  return check_pairing(w, signature, b.get());
+  return check_signature_pairing(w, signature, b.get());
 }
 
 Status sign(const Ciphersuite suite, const std::span<const std::uint8_t> secret_key,

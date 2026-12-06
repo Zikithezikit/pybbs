@@ -24,6 +24,7 @@ nanobind_add_module(_native
   keys.cpp
   module.cpp
   os_random.cpp
+  proof.cpp
   signature.cpp
   ${PYBBS_TEST_HOOKS_SOURCES}
 )

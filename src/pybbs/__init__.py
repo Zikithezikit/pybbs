@@ -14,6 +14,7 @@ from pybbs._errors import (
     SelfTestError,
 )
 from pybbs._keys import generate_secret_key, keygen, sk_to_pk
+from pybbs._proofs import proof_gen, proof_verify
 from pybbs._signatures import sign, verify
 from pybbs._version import __version__
 
@@ -29,6 +30,8 @@ __all__ = [
     "__version__",
     "generate_secret_key",
     "keygen",
+    "proof_gen",
+    "proof_verify",
     "sign",
     "sk_to_pk",
     "verify",
