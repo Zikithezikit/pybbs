@@ -14,7 +14,7 @@ option(PYBBS_BUILD_PYTHON "Build the pybbs._native extension module" ${PYBBS_IS_
 option(PYBBS_BUILD_TESTS "Build the C++ unit tests" OFF)
 option(PYBBS_BUILD_FUZZERS "Build the libFuzzer harnesses (needs clang)" OFF)
 option(PYBBS_BUILD_CTIME "Build the valgrind constant-time test (needs valgrind/memcheck.h)" OFF)
-option(PYBBS_BUILD_ORACLE "Build libbbs as a shared library for differential tests" OFF)
+option(PYBBS_BUILD_ORACLE "Build libbbs for differential tests" OFF)
 option(PYBBS_TEST_HOOKS "Compile test-only entry points. Never enable this for a release build" OFF)
 option(PYBBS_WERROR "Treat compiler warnings in pybbs code as errors" ON)
 option(PYBBS_COVERAGE "Instrument pybbs code for coverage" OFF)

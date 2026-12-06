@@ -22,7 +22,7 @@ python scripts/make_fuzz_corpus.py
 cmake -S . -B "$BUILD_DIR" -G Ninja \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
-  -DPYBBS_BUILD_FUZZERS=ON -DPYBBS_SANITIZE=address,undefined
+  -DPYBBS_BUILD_FUZZERS=ON -DPYBBS_BUILD_ORACLE=ON -DPYBBS_SANITIZE=address,undefined
 cmake --build "$BUILD_DIR" --parallel "$JOBS"
 
 export ASAN_OPTIONS="detect_leaks=1:strict_string_checks=1"

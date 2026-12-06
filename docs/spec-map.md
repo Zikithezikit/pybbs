@@ -26,10 +26,10 @@ ciphersuite.cpp; test_hash_to_curve.py::test_api_id).
 
 | Section | Procedure | Implementation | Tests |
 |---|---|---|---|
-| 3.5.1 | Sign | `sign` (signature.cpp); `pybbs.sign`, `SecretKey.sign` | test_signatures.py (fixtures with traces, key mismatch, limits, types, libbbs); test_signature.cpp |
-| 3.5.2 | Verify | `verify` (signature.cpp); `pybbs.verify`, `PublicKey.verify` | test_signatures.py (fixtures, every bit flip, adversarial points and scalars, libbbs); test_signature.cpp; fuzz_verify |
+| 3.5.1 | Sign | `sign` (signature.cpp); `pybbs.sign`, `SecretKey.sign` | test_signatures.py (fixtures with traces, key mismatch, limits, types, libbbs); test_signature.cpp; fuzz_differential |
+| 3.5.2 | Verify | `verify` (signature.cpp); `pybbs.verify`, `PublicKey.verify` | test_signatures.py (fixtures, every bit flip, adversarial points and scalars, libbbs); test_signature.cpp; fuzz_verify, fuzz_differential |
 | 3.5.3 | ProofGen | `proof_gen` (proof.cpp); `pybbs.proof_gen`, `PublicKey.proof_gen` | test_proofs.py (fixtures byte for byte under the mocked scalars, invalid signatures, indexes, limits, failing random source, libbbs); test_proof.cpp |
-| 3.5.4 | ProofVerify | `proof_verify` (proof.cpp); `pybbs.proof_verify`, `PublicKey.proof_verify` | test_proofs.py (fixtures, every bit flip, adversarial points, scalars, lengths and indexes, libbbs); test_proof.cpp; fuzz_proof_verify |
+| 3.5.4 | ProofVerify | `proof_verify` (proof.cpp); `pybbs.proof_verify`, `PublicKey.proof_verify` | test_proofs.py (fixtures, every bit flip, adversarial points, scalars, lengths and indexes, libbbs); test_proof.cpp; fuzz_proof_verify, fuzz_differential |
 
 ## Core operations (3.6)
 

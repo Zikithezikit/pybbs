@@ -1,4 +1,5 @@
-# libFuzzer harnesses for the parsers and the hash layer. scripts/fuzz.sh
+# libFuzzer harnesses for the parsers, the hash layer, Verify and ProofVerify,
+# and a differential harness against libbbs. scripts/fuzz.sh
 # configures this with clang, AddressSanitizer and UBSan and runs them.
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   message(FATAL_ERROR "PYBBS_BUILD_FUZZERS needs clang: libFuzzer is part of it")
@@ -23,3 +24,9 @@ pybbs_add_fuzzer(fuzz_octets_to_proof)
 pybbs_add_fuzzer(fuzz_expand_message)
 pybbs_add_fuzzer(fuzz_verify)
 pybbs_add_fuzzer(fuzz_proof_verify)
+
+if(NOT TARGET bbs_oracle)
+  message(FATAL_ERROR "fuzz_differential needs libbbs: configure with PYBBS_BUILD_ORACLE=ON")
+endif()
+pybbs_add_fuzzer(fuzz_differential)
+target_link_libraries(fuzz_differential PRIVATE bbs_oracle)
