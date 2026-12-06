@@ -194,10 +194,26 @@ TEST_CASE("sign and verify refuse a value that is not a ciphersuite") {
 TEST_CASE("sign checks the header and the messages against the limits") {
   Call call;
   call.header = Octets(max_header_size + 1);
+  call.signature.fill(0xff);
   CHECK(call.sign() == Status::limit_exceeded);
+  CHECK(all_zero(std::as_bytes(std::span{call.signature})));
   Call many;
   many.messages = MessageViews(max_messages + 1);
   CHECK(many.sign() == Status::limit_exceeded);
+}
+
+TEST_CASE("sign leaves zeros in a signature buffer when a size check fails") {
+  Call call;
+  call.signature.fill(0xff);
+  call.scratch.pop_back();
+  CHECK(call.sign() == Status::buffer_too_small);
+  CHECK(all_zero(std::as_bytes(std::span{call.signature})));
+  std::array<std::uint8_t, signature_size> signature{};
+  signature.fill(0xff);
+  const std::span<const std::uint8_t> short_key = std::span{call.secret_key}.first(scalar_size - 1);
+  CHECK(sign(suite, short_key, call.public_key, call.generators, call.header, call.messages,
+             call.scalars, call.scratch, signature) == Status::invalid_length);
+  CHECK(all_zero(std::as_bytes(std::span{signature})));
 }
 
 TEST_CASE("compute_b needs one generator more than messages") {

@@ -365,22 +365,21 @@ Status sign(const Ciphersuite suite, const std::span<const std::uint8_t> secret_
             const std::span<const std::span<const std::uint8_t>> messages,
             const std::span<Scalar> message_scalars, const std::span<std::uint8_t> scratch,
             const std::span<std::uint8_t> signature) noexcept {
-  if (secret_key.size() != secret_key_size || signature.size() != signature_size) {
-    return Status::invalid_length;
-  }
-  if (const Status status =
-          check_sizes(public_key, generators, header, messages, message_scalars, scratch);
-      !is_ok(status)) {
-    return status;
+  Status status = Status::invalid_length;
+  if (secret_key.size() == secret_key_size && signature.size() == signature_size) {
+    status = check_sizes(public_key, generators, header, messages, message_scalars, scratch);
   }
   Secret<Scalar> key;
-  Status status = scalar_from_bytes(secret_key, key.get());
+  if (is_ok(status)) {
+    status = scalar_from_bytes(secret_key, key.get());
+  }
   if (is_ok(status)) {
     status = sign_with_key(suite, key.get(), public_key, generators, header, messages,
                            message_scalars, scratch, signature);
   }
   secure_wipe(std::as_writable_bytes(message_scalars));
-  // A failure while the signature is written can leave part of it behind.
+  // Whatever the failure, the caller is left with zeros, never an old
+  // signature or part of a new one.
   if (!is_ok(status)) {
     secure_wipe(std::as_writable_bytes(signature));
   }

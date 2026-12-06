@@ -102,7 +102,8 @@ struct ProofGenWorkspace {
 //
 // The signature is verified first: verification_failed means it is not a
 // signature of these messages under this key. The secret parts of the
-// workspace are wiped before the function returns.
+// workspace are wiped before the function returns. On failure the proof is
+// all zeros.
 [[nodiscard]] Status proof_gen(Ciphersuite suite, std::span<const std::uint8_t> public_key,
                                std::span<const std::uint8_t> signature,
                                std::span<const G1Affine> generators,

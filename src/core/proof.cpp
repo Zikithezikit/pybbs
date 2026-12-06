@@ -572,15 +572,12 @@ Status proof_gen(const Ciphersuite suite, const std::span<const std::uint8_t> pu
                  const std::span<const std::span<const std::uint8_t>> messages,
                  const std::span<const std::size_t> disclosed_indexes,
                  const ProofGenWorkspace& workspace, const std::span<std::uint8_t> proof) noexcept {
-  if (const Status status =
-          check_gen_sizes(public_key, signature, generators, header, presentation_header, messages,
-                          disclosed_indexes, workspace, proof);
-      !is_ok(status)) {
-    return status;
+  Status status = check_gen_sizes(public_key, signature, generators, header, presentation_header,
+                                  messages, disclosed_indexes, workspace, proof);
+  if (is_ok(status)) {
+    status = proof_gen_steps(suite, public_key, signature, generators, header, presentation_header,
+                             messages, disclosed_indexes, workspace, proof);
   }
-  const Status status =
-      proof_gen_steps(suite, public_key, signature, generators, header, presentation_header,
-                      messages, disclosed_indexes, workspace, proof);
   secure_wipe(std::as_writable_bytes(workspace.message_scalars));
   secure_wipe(std::as_writable_bytes(workspace.random_scalars));
   if (!is_ok(status)) {
