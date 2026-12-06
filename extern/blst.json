@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/supranational/blst",
+  "tag": "v0.3.17",
+  "commit": "54e6e55674722fc2797ebb4bbb71b26d881eb4b8",
+  "paths": [
+    "LICENSE",
+    "README.md",
+    "bindings/blst.h",
+    "bindings/blst_aux.h",
+    "build",
+    "src"
+  ]
+}
