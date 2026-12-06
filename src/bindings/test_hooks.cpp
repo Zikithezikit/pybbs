@@ -28,7 +28,9 @@
 #include "core/keccak.hpp"
 #include "core/keys.hpp"
 #include "core/limits.hpp"
+#include "core/signature.hpp"
 #include "errors.hpp"
+#include "generator_cache.hpp"
 #include "random_source.hpp"
 
 namespace pybbs::binding {
@@ -167,10 +169,7 @@ void check_output_size(const std::size_t output_size) {
   }
   const core::Ciphersuite ciphersuite = ciphersuite_from_int(suite);
   const core::Dst api_id = api_id_of(ciphersuite);
-  std::vector<std::span<const std::uint8_t>> views;
-  views.reserve(messages.size());
-  std::ranges::transform(messages, std::back_inserter(views),
-                         [](const nanobind::bytes& message) { return view(message); });
+  const std::vector<std::span<const std::uint8_t>> views = views_of(messages);
   std::vector<core::Scalar> scalars(messages.size());
   raise_for_status(core::messages_to_scalars(ciphersuite, api_id.view(), views, scalars));
   std::vector<nanobind::bytes> result;
@@ -178,6 +177,31 @@ void check_output_size(const std::size_t output_size) {
   std::ranges::transform(scalars, std::back_inserter(result),
                          [](const core::Scalar& scalar) { return scalar_bytes(scalar); });
   return result;
+}
+
+// The domain and the point B of Sign, which the signature fixtures list as
+// trace values.
+[[nodiscard]] std::vector<nanobind::bytes> signature_trace(
+    const int suite, const nanobind::bytes& public_key, const nanobind::bytes& header,
+    const std::vector<nanobind::bytes>& messages) {
+  const std::vector<std::span<const std::uint8_t>> views = views_of(messages);
+  raise_for_status(core::check_messages(views));
+  const core::Ciphersuite ciphersuite = ciphersuite_from_int(suite);
+  const core::Dst api_id = api_id_of(ciphersuite);
+  Generators generators;
+  raise_for_status(cached_generators(ciphersuite, views.size() + 1, generators));
+  const std::span<const core::G1Affine> used = std::span{*generators}.first(views.size() + 1);
+  std::vector<core::Scalar> scalars(views.size());
+  raise_for_status(core::messages_to_scalars(ciphersuite, api_id.view(), views, scalars));
+  Octets scratch(core::signature_scratch_size(views.size(), header.size()));
+  core::Scalar domain{};
+  raise_for_status(core::calculate_domain(ciphersuite, view(public_key), used, view(header),
+                                          api_id.view(), scratch, domain));
+  core::G1 b{};
+  raise_for_status(core::compute_b(ciphersuite, used, domain, scalars, b));
+  core::G1Affine b_affine{};
+  raise_for_status(core::g1_to_affine(b, b_affine));
+  return {scalar_bytes(domain), point_bytes(b_affine)};
 }
 
 // seeded_random_scalars of the draft's test vector section: the mocked
@@ -276,6 +300,7 @@ void register_test_hooks(const nanobind::handle module) {
   hooks.def("compute_p1", &compute_p1);
   hooks.def("messages_to_scalars", &messages_to_scalars);
   hooks.def("seeded_random_scalars", &seeded_random_scalars);
+  hooks.def("signature_trace", &signature_trace);
   hooks.def("recode_public_key", &recode_public_key);
   hooks.def("recode_signature", &recode_signature);
   hooks.def("recode_proof", &recode_proof);

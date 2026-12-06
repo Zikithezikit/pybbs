@@ -25,6 +25,19 @@ def load(path: Path) -> dict[str, object]:
     return loaded
 
 
+def verify_seed(suite_index: int, fixture: dict[str, object]) -> bytes:
+    """Encode a signature fixture in the input layout of fuzz/fuzz_verify.cpp."""
+    key_pair = fixture["signerKeyPair"]
+    messages = fixture["messages"]
+    if not isinstance(key_pair, dict) or not isinstance(messages, list):
+        msg = "a signature fixture needs signerKeyPair and messages"
+        raise TypeError(msg)
+    parts = [bytes.fromhex(str(fixture["header"]))] + [bytes.fromhex(m) for m in messages]
+    seed = bytes([suite_index | (len(messages) << 1)])
+    seed += bytes.fromhex(key_pair["publicKey"]) + bytes.fromhex(str(fixture["signature"]))
+    return seed + b"".join(bytes([len(part)]) + part for part in parts)
+
+
 def fixture_seeds() -> dict[str, set[bytes]]:
     """Collect public keys, signatures and proofs from the fixtures."""
     seeds: dict[str, set[bytes]] = {
@@ -32,6 +45,7 @@ def fixture_seeds() -> dict[str, set[bytes]]:
         "fuzz_octets_to_signature": set(),
         "fuzz_octets_to_proof": set(),
         "fuzz_expand_message": set(),
+        "fuzz_verify": set(),
     }
     for index, suite in enumerate(SUITES):
         for path in sorted((FIXTURES / suite / "signature").glob("*.json")):
@@ -42,6 +56,7 @@ def fixture_seeds() -> dict[str, set[bytes]]:
                 raise TypeError(msg)
             seeds["fuzz_octets_to_pubkey"].add(bytes.fromhex(key_pair["publicKey"]))
             seeds["fuzz_octets_to_signature"].add(bytes.fromhex(str(fixture["signature"])))
+            seeds["fuzz_verify"].add(verify_seed(index, fixture))
         for path in sorted((FIXTURES / suite / "proof").glob("*.json")):
             fixture = load(path)
             seeds["fuzz_octets_to_proof"].add(bytes.fromhex(str(fixture["proof"])))
