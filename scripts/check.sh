@@ -20,7 +20,6 @@ step() { printf '\n== %s\n' "$1"; }
 # before its first commit.
 list_files() { git ls-files --cached --others --exclude-standard -- "$@"; }
 cpp_sources() { list_files 'src/*.cpp' 'src/*.hpp' 'tests/cpp/*.cpp' 'tests/cpp/*.hpp' 'tests/ctime/*.cpp' 'fuzz/*.cpp' 'fuzz/*.hpp'; }
-tidy_sources() { list_files 'src/core/*.cpp' 'src/bindings/*.cpp'; }
 
 # External vectors are never committed: fetch them, or check the ones on disk.
 step "test vectors"
@@ -43,17 +42,7 @@ ctest --test-dir "$BUILD_DIR" --output-on-failure -j "$JOBS"
 step "clang-format"
 cpp_sources | xargs clang-format --dry-run --Werror
 
-step "clang-tidy"
-tidy_sources | xargs -P "$JOBS" -n 1 clang-tidy -p "$BUILD_DIR" --quiet
-
-step "cppcheck"
-cppcheck --quiet --std=c++20 --language=c++ --enable=all --inconclusive \
-  --check-level=exhaustive \
-  --error-exitcode=1 --inline-suppr \
-  --suppress=missingIncludeSystem --suppress=unmatchedSuppression \
-  --suppress=checkersReport --suppress=unusedFunction \
-  -I src -I extern/blst/bindings --suppress='*:extern/blst/*' \
-  src/core src/bindings
+scripts/analyze_cpp.sh "$BUILD_DIR"
 
 step "coding standard"
 python tools/check_power_of_ten.py

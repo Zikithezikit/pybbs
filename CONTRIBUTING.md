@@ -38,6 +38,11 @@ CI also runs these, which take longer or need other tools:
 `sanitize.sh` and `coverage.sh` install a special build into the active
 virtualenv, so run `scripts/check.sh` afterwards to get the normal one back.
 
+The static analysis workflow runs daily and on pull requests: clang-tidy
+and cppcheck (`scripts/analyze_cpp.sh`, which `check.sh` also runs), CodeQL
+for C++ and Python, zizmor over the workflows and pip-audit over the locked
+tool requirements. Its daily run also fuzzes each harness for ten minutes.
+
 ## Layout
 
 | Path | Contents |

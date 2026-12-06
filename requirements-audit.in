@@ -1,0 +1,10 @@
+# The supply-chain checks of .github/workflows/static-analysis.yml: zizmor for
+# the workflows and pip-audit for the locked tool requirements. Kept apart
+# from requirements-dev.txt because pip-audit brings many dependencies.
+# After editing, regenerate the lock with:
+#
+#   uv pip compile --generate-hashes --universal --python-version 3.11 \
+#       requirements-audit.in -o requirements-audit.txt
+
+zizmor==1.33.1
+pip-audit==2.10.1

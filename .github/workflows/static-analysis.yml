@@ -1,0 +1,167 @@
+name: Static analysis
+
+# Daily, because new advisories and new fuzz findings do not wait for a
+# commit. Pull requests get everything but the long fuzz run.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: static-analysis-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  cpp:
+    name: clang-tidy and cppcheck
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Create the virtualenv
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned tools
+        run: python -m pip install --require-hashes -r requirements-dev.txt
+      - name: Configure
+        run: |
+          cmake -S . -B build/analyze -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DPYBBS_BUILD_PYTHON=ON -DPython_EXECUTABLE="$(command -v python)" \
+            -Dnanobind_DIR="$(python -m nanobind --cmake_dir)"
+      - name: Analyze
+        run: scripts/analyze_cpp.sh build/analyze
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write # to upload the results to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: c-cpp
+            build-mode: manual
+          - language: python
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Create the virtualenv
+        if: matrix.language == 'c-cpp'
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned tools
+        if: matrix.language == 'c-cpp'
+        run: python -m pip install --require-hashes -r requirements-dev.txt
+      # blst is vendored upstream code. It is built before CodeQL starts
+      # watching the compiler, so only pybbs code is analyzed.
+      - name: Configure and build blst
+        if: matrix.language == 'c-cpp'
+        run: |
+          cmake -S . -B build/codeql -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DPYBBS_BUILD_PYTHON=ON -DPython_EXECUTABLE="$(command -v python)" \
+            -Dnanobind_DIR="$(python -m nanobind --cmake_dir)"
+          cmake --build build/codeql --target blst
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-and-quality
+      - name: Build pybbs
+        if: matrix.language == 'c-cpp'
+        run: cmake --build build/codeql
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+
+  zizmor:
+    name: zizmor (workflows)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Install zizmor and pip-audit
+        run: python -m pip install --require-hashes -r requirements-audit.txt
+      # The token lets zizmor check the pinned actions against GitHub, for
+      # example that each pinned commit belongs to the action's repository.
+      - name: Audit the workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor .github/workflows
+
+  pip-audit:
+    name: pip-audit (locked tools)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Install zizmor and pip-audit
+        run: python -m pip install --require-hashes -r requirements-audit.txt
+      # The package has no dependencies at run time. These are the tools that
+      # build, test and check it.
+      - name: Audit the locked requirements
+        run: |
+          for lock in requirements-test.txt requirements-dev.txt requirements-audit.txt; do
+            echo "== $lock"
+            pip-audit --disable-pip --require-hashes --progress-spinner off -r "$lock"
+          done
+
+  fuzz:
+    name: fuzz (10 min per harness)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Create the virtualenv
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned tools
+        run: python -m pip install --require-hashes -r requirements-dev.txt
+      - name: Build and run the harnesses
+        run: scripts/fuzz.sh 600
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-findings
+          path: |
+            build/fuzz/*.log
+            build/fuzz/fuzz_*-crash-*
+            build/fuzz/fuzz_*-leak-*
+            build/fuzz/fuzz_*-timeout-*
+            build/fuzz/fuzz_*-oom-*
+          if-no-files-found: ignore
