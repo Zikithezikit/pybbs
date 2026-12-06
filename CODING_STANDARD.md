@@ -110,6 +110,12 @@ no variadic macros. Conditional compilation is allowed only in the files
 that wrap a platform primitive. `tools/check_power_of_ten.py` holds that
 list of files with the reason for each.
 
+Where a test needs the core to behave differently, the variant is chosen at
+link time instead. `src/core/declassify.cpp` is the shipped version of
+`declassify`; the constant-time test links `tests/ctime/declassify_valgrind.cpp`
+and the fault tests link `tests/cpp/declassify_faults.cpp` with the same
+object files (`pybbs_core_with` in `src/core/CMakeLists.txt`).
+
 | Layer | Enforced by |
 |---|---|
 | Core, binding | `tools/check_power_of_ten.py` checks every preprocessor line |

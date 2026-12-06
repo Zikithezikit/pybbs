@@ -109,7 +109,9 @@ assert pybbs.proof_verify(public_key, proof, [b"first", b"third"], [0, 2], ciphe
 - On import, pybbs runs known-answer self-tests and refuses to load if one
   fails.
 
-See [SECURITY.md](SECURITY.md) for how to report a vulnerability.
+[SECURITY.md](SECURITY.md) has the threat model, what timing still reveals,
+the limits of zeroization, the draft's privacy considerations, the cost of a
+call at the limits, and how to report a vulnerability.
 
 ## Limits
 
@@ -118,6 +120,14 @@ total, a header and a presentation header of up to 16 MiB each. The draft
 sets no limits on these. pybbs adds them to bound the memory and time a
 single call can take. `proof_verify` checks the message count a proof
 implies before doing any other work.
+
+## Performance
+
+On an Intel Core i7-7700 with 10 messages, Sign takes 1.2 ms, Verify 1.9 ms,
+ProofGen 2.8 ms and ProofVerify 1.7 ms. That is faster than libbbs at 10 and
+100 messages, except ProofGen at 10, and three to nine times as fast as
+ursa-bbs-signatures. [docs/performance.md](docs/performance.md) has the full
+table, the machine and what the comparison includes.
 
 ## Specification and test vectors
 
