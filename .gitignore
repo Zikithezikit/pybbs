@@ -1,0 +1,33 @@
+# Build output
+build/
+dist/
+_skbuild/
+*.egg-info/
+*.so
+*.pyd
+*.dylib
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Editors
+.vscode/
+.idea/
+
+# External test vectors, fetched by scripts/fetch_vectors.py
+tests/vectors/external/
+
+# Fuzzing corpora and crash files
+fuzz/corpus/
+crash-*
+leak-*
+timeout-*
