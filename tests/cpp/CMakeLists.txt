@@ -14,6 +14,8 @@ endif()
 add_executable(core_tests
   main.cpp
   test_blst_adapter.cpp
+  test_hash.cpp
+  test_keccak.cpp
   test_selftest.cpp
 )
 target_include_directories(core_tests SYSTEM PRIVATE "${DOCTEST_DIR}")

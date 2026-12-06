@@ -38,6 +38,13 @@ jobs:
         run: python scripts/vendor_blst.py --check
       - name: Run the gate
         run: scripts/check.sh
+      # The gate tests a development build. This is the configuration that
+      # ships: no test hooks, and the tests that need them deselected.
+      - name: Build and test a release module
+        run: |
+          python -m pip install --no-build-isolation --no-deps --force-reinstall \
+            --config-settings=cmake.define.PYBBS_TEST_HOOKS=OFF .
+          python -m pytest --release-build
 
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python }})

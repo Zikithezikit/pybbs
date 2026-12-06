@@ -63,7 +63,13 @@ else()
   target_compile_options(pybbs_flags INTERFACE -fstack-protector-strong)
   pybbs_add_compile_flag_if_supported(-fstack-clash-protection)
   pybbs_add_compile_flag_if_supported(-fcf-protection=full)
-  pybbs_add_compile_flag_if_supported(-mbranch-protection=standard)
+  # Apple's arm64 ABI does not use these return-address signatures, and its
+  # unwinder cannot step through a frame that has them: the first C++
+  # exception would end the process. Pointer authentication on macOS is the
+  # separate arm64e ABI.
+  if(NOT APPLE)
+    pybbs_add_compile_flag_if_supported(-mbranch-protection=standard)
+  endif()
   pybbs_add_link_flag_if_supported(-Wl,-z,relro,-z,now)
   pybbs_add_link_flag_if_supported(-Wl,-z,noexecstack)
 endif()

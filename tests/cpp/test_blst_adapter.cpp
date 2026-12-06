@@ -89,3 +89,91 @@ TEST_CASE("e(P, Q) * e(-P, Q) is the identity") {
   CHECK(pairing_product_is_one(p, q, p, q, is_one) == Status::ok);
   CHECK_FALSE(is_one);
 }
+
+TEST_CASE("scalar_from_wide_bytes reduces modulo r and refuses zero") {
+  Scalar scalar{};
+  std::array<std::uint8_t, expand_len> wide{};
+  CHECK(scalar_from_wide_bytes(wide, scalar) == Status::invalid_scalar);
+
+  // r itself reduces to zero and r + 1 to one.
+  const auto place = [&wide](const std::array<std::uint8_t, scalar_size>& value) {
+    for (std::size_t i = 0; i < scalar_size; ++i) {
+      wide.at(expand_len - scalar_size + i) = value.at(i);
+    }
+  };
+  place(group_order);
+  CHECK(scalar_from_wide_bytes(wide, scalar) == Status::invalid_scalar);
+  place(order_plus(1));
+  REQUIRE(scalar_from_wide_bytes(wide, scalar) == Status::ok);
+  std::array<std::uint8_t, scalar_size> encoded{};
+  REQUIRE(scalar_to_bytes(scalar, encoded) == Status::ok);
+  std::array<std::uint8_t, scalar_size> one{};
+  one[scalar_size - 1] = 1;
+  CHECK(encoded == one);
+
+  const std::span<const std::uint8_t> view{wide};
+  CHECK(scalar_from_wide_bytes(view.first(expand_len - 1), scalar) == Status::invalid_length);
+  CHECK(scalar_from_wide_bytes(view.first(scalar_size), scalar) == Status::invalid_length);
+}
+
+TEST_CASE("scalar_to_bytes checks the buffer and the scalar") {
+  Scalar scalar{};
+  std::array<std::uint8_t, scalar_size + 1> buffer{};
+  const std::span<std::uint8_t> out{buffer};
+  CHECK(scalar_to_bytes(scalar, out) == Status::invalid_length);
+  CHECK(scalar_to_bytes(scalar, out.first(scalar_size - 1)) == Status::invalid_length);
+  CHECK(scalar_to_bytes(scalar, out.first(scalar_size)) == Status::ok);
+  // A value that is not reduced cannot come out of this adapter.
+  blst_scalar_from_bendian(&scalar.value, group_order.data());
+  CHECK(scalar_to_bytes(scalar, out.first(scalar_size)) == Status::invalid_scalar);
+}
+
+TEST_CASE("the G1 codec round trips and refuses bad encodings") {
+  G1 base{};
+  REQUIRE(g1_generator(base) == Status::ok);
+  G1Affine affine{};
+  REQUIRE(g1_to_affine(base, affine) == Status::ok);
+  std::array<std::uint8_t, g1_point_size> encoded{};
+  REQUIRE(g1_to_bytes(affine, encoded) == Status::ok);
+  G1Affine decoded{};
+  REQUIRE(g1_from_bytes(encoded, decoded) == Status::ok);
+  bool equal = false;
+  REQUIRE(g1_equal(affine, decoded, equal) == Status::ok);
+  CHECK(equal);
+
+  const std::span<const std::uint8_t> view{encoded};
+  CHECK(g1_from_bytes(view.first(g1_point_size - 1), decoded) == Status::invalid_length);
+
+  // The compression bit is required.
+  auto uncompressed_flag = encoded;
+  uncompressed_flag[0] &= 0x7f;
+  CHECK(g1_from_bytes(uncompressed_flag, decoded) == Status::invalid_point);
+
+  // The canonical encoding of the identity.
+  std::array<std::uint8_t, g1_point_size> identity{};
+  identity[0] = 0xc0;
+  CHECK(g1_from_bytes(identity, decoded) == Status::invalid_point);
+
+  // x is not below the field prime.
+  std::array<std::uint8_t, g1_point_size> large_x{};
+  large_x.fill(0xff);
+  large_x[0] = 0x9f;
+  CHECK(g1_from_bytes(large_x, decoded) == Status::invalid_point);
+
+  const G1Affine infinity{};
+  std::array<std::uint8_t, g1_point_size + 1> buffer{};
+  const std::span<std::uint8_t> out{buffer};
+  CHECK(g1_to_bytes(infinity, out.first(g1_point_size)) == Status::invalid_point);
+  CHECK(g1_to_bytes(affine, out) == Status::invalid_length);
+  CHECK(g1_equal(infinity, affine, equal) == Status::invalid_point);
+  CHECK(g1_equal(affine, infinity, equal) == Status::invalid_point);
+}
+
+TEST_CASE("g1_from_uniform_bytes checks the length") {
+  const std::array<std::uint8_t, 129> uniform{};
+  const std::span<const std::uint8_t> view{uniform};
+  G1 point{};
+  CHECK(g1_from_uniform_bytes(view, point) == Status::invalid_length);
+  CHECK(g1_from_uniform_bytes(view.first(127), point) == Status::invalid_length);
+  CHECK(g1_from_uniform_bytes(view.first(128), point) == Status::ok);
+}

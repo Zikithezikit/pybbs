@@ -11,6 +11,9 @@ namespace {
 // over this many bits, whatever the value of the scalar.
 constexpr std::size_t scalar_bits = 255;
 
+// RFC 9380 section 8.8.1: L = 64 uniform octets for each field element.
+constexpr std::size_t field_element_uniform_size = 64;
+
 }  // namespace
 
 Status scalar_from_bytes(const std::span<const std::uint8_t> in, Scalar& out) noexcept {
@@ -23,6 +26,116 @@ Status scalar_from_bytes(const std::span<const std::uint8_t> in, Scalar& out) no
     out = Scalar{};
     return Status::invalid_scalar;
   }
+  return Status::ok;
+}
+
+Status scalar_from_wide_bytes(const std::span<const std::uint8_t> in, Scalar& out) noexcept {
+  if (in.size() != expand_len) {
+    return Status::invalid_length;
+  }
+  // Returns false exactly when the reduced value is zero.
+  if (!blst_scalar_from_be_bytes(&out.value, in.data(), in.size())) {
+    out = Scalar{};
+    return Status::invalid_scalar;
+  }
+  return Status::ok;
+}
+
+Status scalar_to_bytes(const Scalar& scalar, const std::span<std::uint8_t> out) noexcept {
+  if (out.size() != scalar_size) {
+    return Status::invalid_length;
+  }
+  if (!blst_scalar_fr_check(&scalar.value)) {
+    return Status::invalid_scalar;
+  }
+  blst_bendian_from_scalar(out.data(), &scalar.value);
+  return Status::ok;
+}
+
+Status expand_message_xmd_sha256(const std::span<const std::uint8_t> message,
+                                 const std::span<const std::uint8_t> dst,
+                                 const std::span<std::uint8_t> out) noexcept {
+  // blst hashes a longer tag instead of refusing it, and returns without
+  // writing anything for a longer output.
+  if (dst.size() > max_dst_size || out.size() > xmd_max_output_size) {
+    return Status::limit_exceeded;
+  }
+  if (message.size() > max_hash_input_size) {
+    return Status::limit_exceeded;
+  }
+  blst_expand_message_xmd(out.data(), out.size(), message.data(), message.size(), dst.data(),
+                          dst.size());
+  return Status::ok;
+}
+
+Status hash_to_g1_xmd_sha256(const std::span<const std::uint8_t> message,
+                             const std::span<const std::uint8_t> dst, G1& out) noexcept {
+  // blst hashes a longer tag instead of refusing it.
+  if (dst.size() > max_dst_size || message.size() > max_hash_input_size) {
+    return Status::limit_exceeded;
+  }
+  if (dst.empty()) {
+    return Status::invalid_length;
+  }
+  blst_hash_to_g1(&out.value, message.data(), message.size(), dst.data(), dst.size(), nullptr, 0);
+  if (blst_p1_is_inf(&out.value)) {
+    return Status::internal_error;
+  }
+  return Status::ok;
+}
+
+Status g1_from_uniform_bytes(const std::span<const std::uint8_t> in, G1& out) noexcept {
+  if (in.size() != 2 * field_element_uniform_size) {
+    return Status::invalid_length;
+  }
+  blst_fp u0{};
+  blst_fp u1{};
+  // Each half is reduced modulo the field prime p.
+  blst_fp_from_be_bytes(&u0, in.first(field_element_uniform_size).data(),
+                        field_element_uniform_size);
+  blst_fp_from_be_bytes(&u1, in.last(field_element_uniform_size).data(),
+                        field_element_uniform_size);
+  blst_map_to_g1(&out.value, &u0, &u1);
+  if (blst_p1_is_inf(&out.value)) {
+    return Status::invalid_point;
+  }
+  return Status::ok;
+}
+
+Status g1_from_bytes(const std::span<const std::uint8_t> in, G1Affine& out) noexcept {
+  if (in.size() != g1_point_size) {
+    return Status::invalid_length;
+  }
+  // Checks the flag bits, that x is below p and that the point is on the
+  // curve. It accepts the identity and points outside G1.
+  if (blst_p1_uncompress(&out.value, in.data()) != BLST_SUCCESS) {
+    out = G1Affine{};
+    return Status::invalid_point;
+  }
+  if (blst_p1_affine_is_inf(&out.value) || !blst_p1_affine_in_g1(&out.value)) {
+    out = G1Affine{};
+    return Status::invalid_point;
+  }
+  return Status::ok;
+}
+
+Status g1_to_bytes(const G1Affine& point, const std::span<std::uint8_t> out) noexcept {
+  if (out.size() != g1_point_size) {
+    return Status::invalid_length;
+  }
+  if (blst_p1_affine_is_inf(&point.value) || !blst_p1_affine_on_curve(&point.value)) {
+    return Status::invalid_point;
+  }
+  blst_p1_affine_compress(out.data(), &point.value);
+  return Status::ok;
+}
+
+Status g1_equal(const G1Affine& a, const G1Affine& b, bool& equal) noexcept {
+  equal = false;
+  if (blst_p1_affine_is_inf(&a.value) || blst_p1_affine_is_inf(&b.value)) {
+    return Status::invalid_point;
+  }
+  equal = blst_p1_affine_is_equal(&a.value, &b.value);
   return Status::ok;
 }
 

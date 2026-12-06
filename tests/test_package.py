@@ -34,3 +34,9 @@ def test_exception_bases_match_their_meaning() -> None:
 def test_all_names_exist() -> None:
     for name in pybbs.__all__:
         assert hasattr(pybbs, name)
+
+
+def test_test_hooks_exist_exactly_in_development_builds(*, release_build: bool) -> None:
+    # A wheel must not carry the test-only entry points, and a development
+    # build must have them or the tests that need them would not run.
+    assert hasattr(_native, "test_hooks") is not release_build

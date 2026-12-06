@@ -4,6 +4,9 @@
 #include <cstdint>
 
 #include "blst_adapter.hpp"
+#include "ciphersuite.hpp"
+#include "generators.hpp"
+#include "keccak.hpp"
 
 namespace pybbs::core {
 
@@ -85,10 +88,59 @@ struct PairingInputs {
   return Status::ok;
 }
 
+// SHAKE-256 of the empty string, first 32 octets (NIST's SHA-3 example
+// values, "SHAKE256, 0-bit message").
+constexpr std::array<std::uint8_t, 32> shake256_of_empty{
+    0x46, 0xb9, 0xdd, 0x2b, 0x0b, 0xa8, 0x8d, 0x13, 0x23, 0x3b, 0x3f, 0xeb, 0x74, 0x3e, 0xeb, 0x24,
+    0x3f, 0xcd, 0x52, 0xea, 0x62, 0xb8, 0x1b, 0x82, 0xb5, 0x0c, 0x27, 0x64, 0x6e, 0xd5, 0x76, 0x2f,
+};
+
+[[nodiscard]] Status self_test_shake256() noexcept {
+  Shake256 state{};
+  std::array<std::uint8_t, shake256_of_empty.size()> output{};
+  if (const Status status = shake256_squeeze(state, output); !is_ok(status)) {
+    return status;
+  }
+  if (output != shake256_of_empty) {
+    return Status::self_test_failed;
+  }
+  return Status::ok;
+}
+
+// Recomputes P1 from its definition and compares it with the constant. This
+// runs expand_message, hash_to_curve and the point decoder of one suite.
+[[nodiscard]] Status self_test_p1(const Ciphersuite suite) noexcept {
+  G1Affine constant{};
+  G1Affine computed{};
+  if (const Status status = fixed_point_p1(suite, constant); !is_ok(status)) {
+    return status;
+  }
+  if (const Status status = compute_p1(suite, computed); !is_ok(status)) {
+    return status;
+  }
+  bool equal = false;
+  if (const Status status = g1_equal(constant, computed, equal); !is_ok(status)) {
+    return status;
+  }
+  if (!equal) {
+    return Status::self_test_failed;
+  }
+  return Status::ok;
+}
+
 }  // namespace
 
 Status run_self_test() noexcept {
-  return self_test_pairing();
+  if (const Status status = self_test_pairing(); !is_ok(status)) {
+    return status;
+  }
+  if (const Status status = self_test_shake256(); !is_ok(status)) {
+    return status;
+  }
+  if (const Status status = self_test_p1(Ciphersuite::bls12_381_sha_256); !is_ok(status)) {
+    return status;
+  }
+  return self_test_p1(Ciphersuite::bls12_381_shake_256);
 }
 
 }  // namespace pybbs::core

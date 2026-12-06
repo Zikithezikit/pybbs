@@ -1,12 +1,41 @@
-"""Shared fixtures of the test suite."""
+"""Shared fixtures and options of the test suite."""
 
 from __future__ import annotations
 
+import native_hooks
 import pytest
 import vector_files
 from libbbs_oracle import Oracle
+from native_hooks import Hooks
 
 SUITE_DIRECTORIES = vector_files.SUITE_DIRECTORIES
+# The numbers the native module uses for the two ciphersuites.
+SUITE_NUMBERS = {"bls12-381-sha-256": 0, "bls12-381-shake-256": 1}
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Add --release-build, for testing a wheel instead of a development build."""
+    parser.addoption(
+        "--release-build",
+        action="store_true",
+        help="the installed pybbs is a release build: it has no test hooks and no oracle",
+    )
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Deselect what a release build cannot run. Nothing is skipped silently."""
+    if not config.getoption("--release-build"):
+        return
+    unavailable = [item for item in items if {"hooks", "oracle"} & set(item.keywords)]
+    if unavailable:
+        config.hook.pytest_deselected(items=unavailable)
+        items[:] = [item for item in items if item not in unavailable]
+
+
+@pytest.fixture(scope="session")
+def release_build(pytestconfig: pytest.Config) -> bool:
+    """Whether the run was started with --release-build."""
+    return bool(pytestconfig.getoption("--release-build"))
 
 
 @pytest.fixture(params=SUITE_DIRECTORIES)
@@ -17,6 +46,18 @@ def suite_directory(request: pytest.FixtureRequest) -> str:
 
 
 @pytest.fixture
+def suite_number(suite_directory: str) -> int:
+    """Return the native module's number for the current ciphersuite."""
+    return SUITE_NUMBERS[suite_directory]
+
+
+@pytest.fixture
 def oracle(suite_directory: str) -> Oracle:
-    """Libbbs for the current ciphersuite. Use with the 'oracle' marker."""
+    """Return libbbs for the current ciphersuite. Use with the 'oracle' marker."""
     return Oracle(suite_directory)
+
+
+@pytest.fixture(scope="session")
+def hooks() -> Hooks:
+    """Return the test-only submodule of the native module. Use with the 'hooks' marker."""
+    return native_hooks.load()

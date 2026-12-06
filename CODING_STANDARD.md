@@ -89,10 +89,14 @@ change. There is no mutable global state.
 
 ### 7. Check every return value, validate every parameter
 
-Every core function is `[[nodiscard]]` and returns `Status`. A caller that
-drops the result does not compile. Every result of a blst function that has
-one is checked. Every function validates its parameters, even when its only
-caller has validated them already.
+Every core function that can fail is `[[nodiscard]]` and returns `Status`. A
+caller that drops the result does not compile. Every result of a blst
+function that has one is checked. Every function validates its parameters,
+even when its only caller has validated them already.
+
+A few internal helpers cannot fail and return nothing or a plain value: the
+steps of the Keccak permutation, which work on a fixed-size state, and
+`secure_wipe`. They take no lengths or indexes from outside the core.
 
 | Layer | Enforced by |
 |---|---|
