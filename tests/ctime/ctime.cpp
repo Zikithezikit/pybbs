@@ -117,13 +117,17 @@ bool sign_and_verify(Inputs& in, std::span<std::uint8_t> secret_key,
                                 in.messages, message_scalars, scratch, signature))) {
     return false;
   }
-  // The signature goes to the holder, and Verify sees only public data.
+  // A holder runs Verify on the signature and on messages it may never
+  // disclose, so both stay secret here.
+  if (!check("verify", core::verify(in.suite, public_key, signature, in.generators, in.header,
+                                    in.messages, message_scalars, scratch))) {
+    return false;
+  }
   mark_public(signature);
   for (Octets& message : in.message_octets) {
     mark_public(std::span{message});
   }
-  return check("verify", core::verify(in.suite, public_key, signature, in.generators, in.header,
-                                      in.messages, message_scalars, scratch));
+  return true;
 }
 
 bool proof_gen(Inputs& in, std::span<const std::uint8_t> public_key,
