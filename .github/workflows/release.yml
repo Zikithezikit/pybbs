@@ -1,0 +1,128 @@
+name: Release
+
+# A tag v1.2.3 publishes to PyPI. A pre-release tag such as v1.2.3rc1
+# publishes to TestPyPI only, to rehearse a release. Both get a GitHub
+# release with the files, SHA256SUMS and build provenance attestations.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+# Never cancel a release half way through publishing.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  wheels:
+    uses: $/.github/workflows/wheels.yml
+
+  github-release:
+    name: GitHub release
+    needs: wheels
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # to create the release
+      id-token: write # to sign the attestations
+      attestations: write # to store the attestations
+    outputs:
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the tag is the package version
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/pybbs/_version.py)
+          if [ "$TAG" != "v$version" ]; then
+            echo "The tag $TAG does not match the package version $version." >&2
+            exit 1
+          fi
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        run: (cd dist && sha256sum -- *) > SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          version=${TAG#v}
+          if [ "$PRERELEASE" = true ]; then
+            echo "Release candidate for testing the release pipeline. It is published to TestPyPI only." > notes.md
+            flags=(--prerelease)
+          else
+            awk -v heading="## [$version]" '
+              index($0, heading) == 1 { found = 1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md > notes.md
+            if [ ! -s notes.md ]; then
+              echo "CHANGELOG.md has no section for $version." >&2
+              exit 1
+            fi
+            flags=()
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "pybbs $version" --notes-file notes.md "${flags[@]}" \
+            dist/* SHA256SUMS
+
+  # Trusted Publishing: no stored token. The publisher on test.pypi.org and on
+  # pypi.org names this workflow file and the job's environment. Only v* tags
+  # may deploy to either environment. The action uploads a PEP 740
+  # attestation with every file.
+  testpypi:
+    name: Publish to TestPyPI
+    needs: github-release
+    if: needs.github-release.outputs.prerelease == 'true'
+    runs-on: ubuntu-24.04
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/pybbs/
+    permissions:
+      id-token: write # exchanged for a short-lived upload token
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  pypi:
+    name: Publish to PyPI
+    needs: github-release
+    if: needs.github-release.outputs.prerelease == 'false'
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pybbs/
+    permissions:
+      id-token: write # exchanged for a short-lived upload token
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
