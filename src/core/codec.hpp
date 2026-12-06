@@ -1,5 +1,5 @@
 // The encodings of public keys, signatures and proofs (draft section
-// 4.2.4), with every check the octets_to_* procedures list.
+// 4.2.5), with every check the octets_to_* procedures list.
 
 #pragma once
 

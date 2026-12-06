@@ -113,6 +113,18 @@ using SecretKeyOctets = std::array<std::uint8_t, core::secret_key_size>;
   return to_bytes(encoded);
 }
 
+// octets_to_pubkey, for a PublicKey that is checked once, when it is made.
+void check_public_key(const nanobind::bytes& public_key) {
+  const std::span<const std::uint8_t> octets = view(public_key);
+  core::Status status = core::Status::internal_error;
+  {
+    const nanobind::gil_scoped_release release;
+    core::G2Affine point{};
+    status = core::octets_to_pubkey(octets, point);
+  }
+  raise_for_status(status);
+}
+
 }  // namespace
 
 void register_key_functions(nanobind::module_& module) {
@@ -126,6 +138,9 @@ void register_key_functions(nanobind::module_& module) {
   module.def("sk_to_pk", &sk_to_pk,
              nanobind::sig("def sk_to_pk(secret_key: bytes | bytearray, /) -> bytes"),
              "SkToPk of the draft. Returns the 96-octet public key.");
+  module.def("check_public_key", &check_public_key,
+             nanobind::sig("def check_public_key(public_key: bytes, /) -> None"),
+             "Raises InvalidInputError unless public_key is a valid encoded public key.");
 }
 
 }  // namespace pybbs::binding
