@@ -34,6 +34,5 @@ struct Writer {
 
 [[nodiscard]] Status write_scalar(Writer& writer, const Scalar& scalar) noexcept;
 [[nodiscard]] Status write_g1(Writer& writer, const G1Affine& point) noexcept;
-[[nodiscard]] Status write_g2(Writer& writer, const G2Affine& point) noexcept;
 
 }  // namespace pybbs::core

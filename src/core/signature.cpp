@@ -4,6 +4,7 @@
 #include <array>
 #include <string_view>
 
+#include "declassify.hpp"
 #include "generators.hpp"
 #include "hash.hpp"
 #include "keys.hpp"
@@ -126,6 +127,7 @@ constexpr std::string_view hash_to_scalar_suffix = "H2S_";
     return status;
   }
   // Both sides of this comparison are public.
+  declassify(encoded);
   if (!std::ranges::equal(encoded, public_key)) {
     return Status::key_mismatch;
   }
@@ -378,6 +380,10 @@ Status sign(const Ciphersuite suite, const std::span<const std::uint8_t> secret_
                            message_scalars, scratch, signature);
   }
   secure_wipe(std::as_writable_bytes(message_scalars));
+  // A failure while the signature is written can leave part of it behind.
+  if (!is_ok(status)) {
+    secure_wipe(std::as_writable_bytes(signature));
+  }
   return status;
 }
 

@@ -4,6 +4,8 @@
 #include <array>
 #include <cstddef>
 
+#include "declassify.hpp"
+
 namespace pybbs::core {
 
 namespace {
@@ -28,7 +30,7 @@ Status scalar_from_bytes(const std::span<const std::uint8_t> in, Scalar& out) no
   }
   blst_scalar_from_bendian(&out.value, in.data());
   // blst_sk_check is true exactly for values in [1, r - 1].
-  if (!blst_sk_check(&out.value)) {
+  if (!declassify(blst_sk_check(&out.value))) {
     out = Scalar{};
     return Status::invalid_scalar;
   }
@@ -40,7 +42,7 @@ Status scalar_from_wide_bytes(const std::span<const std::uint8_t> in, Scalar& ou
     return Status::invalid_length;
   }
   // Returns false exactly when the reduced value is zero.
-  if (!blst_scalar_from_be_bytes(&out.value, in.data(), in.size())) {
+  if (!declassify(blst_scalar_from_be_bytes(&out.value, in.data(), in.size()))) {
     out = Scalar{};
     return Status::invalid_scalar;
   }
@@ -51,7 +53,7 @@ Status scalar_to_bytes(const Scalar& scalar, const std::span<std::uint8_t> out) 
   if (out.size() != scalar_size) {
     return Status::invalid_length;
   }
-  if (!blst_scalar_fr_check(&scalar.value)) {
+  if (!declassify(blst_scalar_fr_check(&scalar.value))) {
     return Status::invalid_scalar;
   }
   blst_bendian_from_scalar(out.data(), &scalar.value);
@@ -59,11 +61,11 @@ Status scalar_to_bytes(const Scalar& scalar, const std::span<std::uint8_t> out) 
 }
 
 Status scalar_add_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept {
-  if (!blst_sk_check(&a.value) || !blst_sk_check(&b.value)) {
+  if (!declassify(blst_sk_check(&a.value)) || !declassify(blst_sk_check(&b.value))) {
     return Status::invalid_scalar;
   }
   // blst reports whether the sum is non-zero.
-  if (!blst_sk_add_n_check(&out.value, &a.value, &b.value)) {
+  if (!declassify(blst_sk_add_n_check(&out.value, &a.value, &b.value))) {
     out = Scalar{};
     return Status::invalid_scalar;
   }
@@ -71,7 +73,7 @@ Status scalar_add_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept {
 }
 
 Status scalar_inverse_ct(const Scalar& a, Scalar& out) noexcept {
-  if (!blst_sk_check(&a.value)) {
+  if (!declassify(blst_sk_check(&a.value))) {
     return Status::invalid_scalar;
   }
   blst_sk_inverse(&out.value, &a.value);
@@ -79,10 +81,10 @@ Status scalar_inverse_ct(const Scalar& a, Scalar& out) noexcept {
 }
 
 Status scalar_sub_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept {
-  if (!blst_sk_check(&a.value) || !blst_sk_check(&b.value)) {
+  if (!declassify(blst_sk_check(&a.value)) || !declassify(blst_sk_check(&b.value))) {
     return Status::invalid_scalar;
   }
-  if (!blst_sk_sub_n_check(&out.value, &a.value, &b.value)) {
+  if (!declassify(blst_sk_sub_n_check(&out.value, &a.value, &b.value))) {
     out = Scalar{};
     return Status::invalid_scalar;
   }
@@ -90,10 +92,10 @@ Status scalar_sub_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept {
 }
 
 Status scalar_mul_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept {
-  if (!blst_sk_check(&a.value) || !blst_sk_check(&b.value)) {
+  if (!declassify(blst_sk_check(&a.value)) || !declassify(blst_sk_check(&b.value))) {
     return Status::invalid_scalar;
   }
-  if (!blst_sk_mul_n_check(&out.value, &a.value, &b.value)) {
+  if (!declassify(blst_sk_mul_n_check(&out.value, &a.value, &b.value))) {
     out = Scalar{};
     return Status::invalid_scalar;
   }
@@ -102,7 +104,7 @@ Status scalar_mul_ct(const Scalar& a, const Scalar& b, Scalar& out) noexcept {
 
 Status scalar_equal(const Scalar& a, const Scalar& b, bool& equal) noexcept {
   equal = false;
-  if (!blst_sk_check(&a.value) || !blst_sk_check(&b.value)) {
+  if (!declassify(blst_sk_check(&a.value)) || !declassify(blst_sk_check(&b.value))) {
     return Status::invalid_scalar;
   }
   // Both are fully reduced, so equal values have equal octets.
@@ -166,11 +168,12 @@ Status g1_from_bytes(const std::span<const std::uint8_t> in, G1Affine& out) noex
   }
   // Checks the flag bits, that x is below p and that the point is on the
   // curve. It accepts the identity and points outside G1.
-  if (blst_p1_uncompress(&out.value, in.data()) != BLST_SUCCESS) {
+  if (!declassify(blst_p1_uncompress(&out.value, in.data()) == BLST_SUCCESS)) {
     out = G1Affine{};
     return Status::invalid_point;
   }
-  if (blst_p1_affine_is_inf(&out.value) || !blst_p1_affine_in_g1(&out.value)) {
+  if (declassify(blst_p1_affine_is_inf(&out.value)) ||
+      !declassify(blst_p1_affine_in_g1(&out.value))) {
     out = G1Affine{};
     return Status::invalid_point;
   }
@@ -181,7 +184,8 @@ Status g1_to_bytes(const G1Affine& point, const std::span<std::uint8_t> out) noe
   if (out.size() != g1_point_size) {
     return Status::invalid_length;
   }
-  if (blst_p1_affine_is_inf(&point.value) || !blst_p1_affine_on_curve(&point.value)) {
+  if (declassify(blst_p1_affine_is_inf(&point.value)) ||
+      !declassify(blst_p1_affine_on_curve(&point.value))) {
     return Status::invalid_point;
   }
   blst_p1_affine_compress(out.data(), &point.value);
@@ -208,7 +212,8 @@ Status g2_to_bytes(const G2Affine& point, const std::span<std::uint8_t> out) noe
   if (out.size() != g2_point_size) {
     return Status::invalid_length;
   }
-  if (blst_p2_affine_is_inf(&point.value) || !blst_p2_affine_on_curve(&point.value)) {
+  if (declassify(blst_p2_affine_is_inf(&point.value)) ||
+      !declassify(blst_p2_affine_on_curve(&point.value))) {
     return Status::invalid_point;
   }
   blst_p2_affine_compress(out.data(), &point.value);
@@ -243,10 +248,10 @@ Status g2_generator(G2& out) noexcept {
 }
 
 Status g1_mult_ct(const G1& point, const Scalar& scalar, G1& out) noexcept {
-  if (!blst_sk_check(&scalar.value)) {
+  if (!declassify(blst_sk_check(&scalar.value))) {
     return Status::invalid_scalar;
   }
-  if (!blst_p1_on_curve(&point.value)) {
+  if (!declassify(blst_p1_on_curve(&point.value))) {
     return Status::invalid_point;
   }
   blst_p1_mult(&out.value, &point.value, &scalar.value.b[0], scalar_bits);
@@ -254,10 +259,10 @@ Status g1_mult_ct(const G1& point, const Scalar& scalar, G1& out) noexcept {
 }
 
 Status g2_mult_ct(const G2& point, const Scalar& scalar, G2& out) noexcept {
-  if (!blst_sk_check(&scalar.value)) {
+  if (!declassify(blst_sk_check(&scalar.value))) {
     return Status::invalid_scalar;
   }
-  if (!blst_p2_on_curve(&point.value)) {
+  if (!declassify(blst_p2_on_curve(&point.value))) {
     return Status::invalid_point;
   }
   blst_p2_mult(&out.value, &point.value, &scalar.value.b[0], scalar_bits);
@@ -265,7 +270,7 @@ Status g2_mult_ct(const G2& point, const Scalar& scalar, G2& out) noexcept {
 }
 
 Status g1_negate(G1& point) noexcept {
-  if (!blst_p1_on_curve(&point.value)) {
+  if (!declassify(blst_p1_on_curve(&point.value))) {
     return Status::invalid_point;
   }
   blst_p1_cneg(&point.value, true);
@@ -273,7 +278,7 @@ Status g1_negate(G1& point) noexcept {
 }
 
 Status g1_add(const G1& a, const G1& b, G1& out) noexcept {
-  if (!blst_p1_on_curve(&a.value) || !blst_p1_on_curve(&b.value)) {
+  if (!declassify(blst_p1_on_curve(&a.value)) || !declassify(blst_p1_on_curve(&b.value))) {
     return Status::invalid_point;
   }
   blst_p1_add_or_double(&out.value, &a.value, &b.value);
@@ -282,15 +287,15 @@ Status g1_add(const G1& a, const G1& b, G1& out) noexcept {
 
 Status g1_is_identity(const G1& point, bool& is_identity) noexcept {
   is_identity = false;
-  if (!blst_p1_on_curve(&point.value)) {
+  if (!declassify(blst_p1_on_curve(&point.value))) {
     return Status::invalid_point;
   }
-  is_identity = blst_p1_is_inf(&point.value);
+  is_identity = declassify(blst_p1_is_inf(&point.value));
   return Status::ok;
 }
 
 Status g1_from_affine(const G1Affine& point, G1& out) noexcept {
-  if (!blst_p1_affine_on_curve(&point.value)) {
+  if (!declassify(blst_p1_affine_on_curve(&point.value))) {
     return Status::invalid_point;
   }
   blst_p1_from_affine(&out.value, &point.value);
@@ -328,7 +333,7 @@ Status g1_msm_vartime(const std::span<const G1Affine> points, const std::span<co
 }
 
 Status g1_to_affine(const G1& point, G1Affine& out) noexcept {
-  if (!blst_p1_on_curve(&point.value)) {
+  if (!declassify(blst_p1_on_curve(&point.value))) {
     return Status::invalid_point;
   }
   blst_p1_to_affine(&out.value, &point.value);
@@ -336,7 +341,7 @@ Status g1_to_affine(const G1& point, G1Affine& out) noexcept {
 }
 
 Status g2_to_affine(const G2& point, G2Affine& out) noexcept {
-  if (!blst_p2_on_curve(&point.value)) {
+  if (!declassify(blst_p2_on_curve(&point.value))) {
     return Status::invalid_point;
   }
   blst_p2_to_affine(&out.value, &point.value);
@@ -346,7 +351,8 @@ Status g2_to_affine(const G2& point, G2Affine& out) noexcept {
 Status pairing_product_is_one(const G1Affine& p0, const G2Affine& q0, const G1Affine& p1,
                               const G2Affine& q1, bool& is_one) noexcept {
   is_one = false;
-  if (blst_p1_affine_is_inf(&p0.value) || blst_p1_affine_is_inf(&p1.value)) {
+  if (declassify(blst_p1_affine_is_inf(&p0.value)) ||
+      declassify(blst_p1_affine_is_inf(&p1.value))) {
     return Status::invalid_point;
   }
   if (blst_p2_affine_is_inf(&q0.value) || blst_p2_affine_is_inf(&q1.value)) {
@@ -357,7 +363,7 @@ Status pairing_product_is_one(const G1Affine& p0, const G2Affine& q0, const G1Af
   blst_fp12 product{};
   blst_miller_loop_n(&product, g2_points.data(), g1_points.data(), g1_points.size());
   blst_final_exp(&product, &product);
-  is_one = blst_fp12_is_one(&product);
+  is_one = declassify(blst_fp12_is_one(&product));
   return Status::ok;
 }
 

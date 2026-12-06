@@ -13,113 +13,11 @@
 #include "core/limits.hpp"
 #include "core/proof.hpp"
 #include "core/signature.hpp"
+#include "proof_call.hpp"
 #include "support.hpp"
 
 using namespace pybbs::core;
 using namespace pybbs::core::testing;
-
-namespace {
-
-using Indexes = std::vector<std::size_t>;
-
-// The inputs of one call to proof_gen and proof_verify, with working space.
-// After a change to the messages, the indexes or the headers, prepare()
-// sizes everything again.
-struct ProofCall {
-  Ciphersuite suite = Ciphersuite::bls12_381_sha_256;
-  std::array<std::uint8_t, scalar_size> secret_key = scalar_octets(7);
-  std::array<std::uint8_t, public_key_size> public_key = public_key_of(scalar_of(secret_key));
-  std::vector<Octets> message_octets{{}, {1, 2, 3}, Octets(100, 0xa5), {4}, {5, 6}};
-  MessageViews messages{message_octets.begin(), message_octets.end()};
-  Octets header{0x11, 0x22};
-  Octets presentation_header{0x33};
-  Indexes indexes{0, 2};
-  std::array<std::uint8_t, signature_size> signature{};
-
-  std::vector<G1Affine> generators;
-  Octets random_octets;
-  std::vector<Scalar> message_scalars;
-  std::vector<Scalar> disclosed_scalars;
-  std::vector<Scalar> random_scalars;
-  Octets scratch;
-  Octets proof;
-
-  MessageViews disclosed;
-  std::vector<Scalar> commitments;
-  std::vector<G1Affine> msm_points;
-  std::vector<Scalar> msm_scalars;
-  std::vector<std::uint64_t> msm_scratch;
-
-  ProofCall() {
-    prepare();
-  }
-
-  [[nodiscard]] std::size_t undisclosed() const {
-    return messages.size() - indexes.size();
-  }
-
-  void prepare() {
-    const std::size_t count = messages.size();
-    const std::size_t u = undisclosed();
-    generators = generators_for(suite, count);
-    random_octets.resize(proof_random_octets_size(u));
-    std::ranges::generate(random_octets,
-                          [next = 1U]() mutable { return static_cast<std::uint8_t>(next += 7U); });
-    message_scalars.assign(count, Scalar{});
-    disclosed_scalars.assign(indexes.size(), Scalar{});
-    random_scalars.assign(u + proof_fixed_random_count, Scalar{});
-    scratch.assign(
-        proof_scratch_size(count, indexes.size(), header.size(), presentation_header.size()), 0);
-    proof.assign(proof_size_floor + (u * scalar_size), 0);
-    disclosed.clear();
-    for (const std::size_t index : indexes) {
-      if (index < count) {
-        disclosed.push_back(messages.at(index));
-      }
-    }
-    commitments.assign(u, Scalar{});
-    msm_points.assign(count + t2_extra_terms, G1Affine{});
-    msm_scalars.assign(count + t2_extra_terms, Scalar{});
-    msm_scratch.assign(g1_msm_scratch_size(count + t2_extra_terms), 0);
-    sign_messages();
-  }
-
-  void sign_messages() {
-    std::vector<Scalar> scalars(messages.size());
-    Octets sign_scratch(signature_scratch_size(messages.size(), header.size()));
-    REQUIRE(sign(suite, secret_key, public_key, generators, header, messages, scalars, sign_scratch,
-                 signature) == Status::ok);
-  }
-
-  [[nodiscard]] ProofGenWorkspace gen_workspace() {
-    return {.random_octets = random_octets,
-            .message_scalars = message_scalars,
-            .disclosed_scalars = disclosed_scalars,
-            .random_scalars = random_scalars,
-            .scratch = scratch};
-  }
-
-  [[nodiscard]] ProofVerifyWorkspace verify_workspace() {
-    return {.disclosed_scalars = disclosed_scalars,
-            .commitments = commitments,
-            .msm_points = msm_points,
-            .msm_scalars = msm_scalars,
-            .msm_scratch = msm_scratch,
-            .scratch = scratch};
-  }
-
-  Status gen() {
-    return proof_gen(suite, public_key, signature, generators, header, presentation_header,
-                     messages, indexes, gen_workspace(), proof);
-  }
-
-  Status verify() {
-    return proof_verify(suite, public_key, proof, generators, header, presentation_header,
-                        disclosed, indexes, verify_workspace());
-  }
-};
-
-}  // namespace
 
 TEST_CASE("a proof verifies, and a change to it does not") {
   ProofCall call;
@@ -342,6 +240,17 @@ TEST_CASE("proof_verify_init checks the generators and the workspace") {
   CHECK(proof_verify_init(call.suite, call.public_key, decoded, call.generators, call.header,
                           one_index, api_id.view(), call.verify_workspace(),
                           init) == Status::invalid_length);
+  // A decoded proof holds only valid scalars. One that does not fails in the
+  // multiplication that uses it: T1 for e^, T2 for the commitments.
+  Proof corrupted = decoded;
+  corrupted.e_hat = Scalar{};
+  CHECK(proof_verify_init(call.suite, call.public_key, corrupted, call.generators, call.header,
+                          call.indexes, api_id.view(), call.verify_workspace(),
+                          init) == Status::invalid_scalar);
+  call.commitments.front() = Scalar{};
+  CHECK(proof_verify_init(call.suite, call.public_key, decoded, call.generators, call.header,
+                          call.indexes, api_id.view(), call.verify_workspace(),
+                          init) == Status::invalid_scalar);
   call.msm_scalars.pop_back();
   CHECK(proof_verify_init(call.suite, call.public_key, decoded, call.generators, call.header,
                           call.indexes, api_id.view(), call.verify_workspace(),
@@ -390,4 +299,41 @@ TEST_CASE("proof_challenge checks its inputs") {
   forged.t1 = G1Affine{};
   CHECK(proof_challenge(call.suite, forged, call.indexes, scalars, call.presentation_header,
                         api_id.view(), call.scratch, challenge) == Status::invalid_point);
+  // The scratch size is not checked up front: every write checks for room.
+  const std::size_t needed =
+      challenge_input_size(call.indexes.size(), call.presentation_header.size());
+  for (std::size_t size = 0; size < needed; ++size) {
+    CAPTURE(size);
+    CHECK(proof_challenge(call.suite, init, call.indexes, scalars, call.presentation_header,
+                          api_id.view(), std::span{call.scratch}.first(size),
+                          challenge) == Status::buffer_too_small);
+  }
+  // The tag is api_id || "H2S_", so an api_id of 255 octets leaves no room.
+  const Octets long_api_id(max_dst_size, 0x41);
+  CHECK(proof_challenge(call.suite, init, call.indexes, scalars, call.presentation_header,
+                        long_api_id, call.scratch, challenge) == Status::limit_exceeded);
+}
+
+TEST_CASE("proof_gen and proof_verify refuse a value that is not a ciphersuite") {
+  ProofCall call;
+  REQUIRE(call.gen() == Status::ok);
+  const Ciphersuite suite = call.suite;
+  call.suite = unknown_suite;
+  CHECK(call.verify() == Status::internal_error);
+  CHECK(call.gen() == Status::internal_error);
+  CHECK(all_zero(std::as_bytes(std::span{call.proof})));
+  call.suite = suite;
+  CHECK(call.gen() == Status::ok);
+}
+
+TEST_CASE("proof_gen and proof_verify check the messages against the limits") {
+  ProofCall call;
+  REQUIRE(call.gen() == Status::ok);
+  const MessageViews signed_messages = call.messages;
+  call.messages = MessageViews(max_messages + 1);
+  CHECK(call.gen() == Status::limit_exceeded);
+  call.messages = signed_messages;
+  const Octets too_long(max_message_size + 1);
+  call.disclosed.front() = too_long;
+  CHECK(call.verify() == Status::limit_exceeded);
 }

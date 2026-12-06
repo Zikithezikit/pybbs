@@ -84,6 +84,79 @@ jobs:
       - name: pytest
         run: python -m pytest -m "not oracle"
 
+  # The whole Python suite against a module built with AddressSanitizer and
+  # UBSan, with leak checking.
+  sanitize:
+    name: sanitize (ASan, UBSan, LSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Create the virtualenv
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned test requirements
+        run: python -m pip install --require-hashes -r requirements-test.txt
+      # libbbs, the oracle, is built and compared in the gate job only.
+      - name: Build with the sanitizers and run pytest
+        run: scripts/sanitize.sh -m "not oracle"
+
+  # Line coverage of the C++ core over the C++ and Python tests.
+  coverage:
+    name: coverage (C++ core, at least 95%)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Create the virtualenv
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned tools
+        run: python -m pip install --require-hashes -r requirements-dev.txt
+      - name: Measure coverage
+        run: scripts/coverage.sh -m "not oracle"
+
+  # KeyGen, SkToPk, Sign, Verify and ProofGen under valgrind memcheck with
+  # every secret marked undefined.
+  ctime:
+    name: constant time (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install valgrind and ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends valgrind ninja-build
+      - name: Build and run the test
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: scripts/ctime.sh
+
   # A short run of every harness. The daily workflow runs them for longer.
   fuzz:
     name: fuzz (60 s per harness)

@@ -13,21 +13,8 @@ SECONDS_PER_HARNESS="${1:-60}"
 BUILD_DIR="build/fuzz"
 JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
 
-find_clang() {
-  local candidate
-  for candidate in clang++ /usr/lib/llvm-*/bin/clang++; do
-    if command -v "$candidate" >/dev/null 2>&1; then
-      command -v "$candidate"
-    fi
-  done | sort -V | tail -n 1
-}
-
-CXX="${CXX:-$(find_clang)}"
-if [ -z "$CXX" ]; then
-  echo "scripts/fuzz.sh: no clang++ found" >&2
-  exit 1
-fi
-CC="${CC:-${CXX%++}}"
+# shellcheck source=scripts/use_clang.sh
+. scripts/use_clang.sh
 
 python scripts/fetch_vectors.py
 python scripts/make_fuzz_corpus.py

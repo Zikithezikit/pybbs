@@ -88,7 +88,8 @@ namespace pybbs::core {
 // Sign. generators holds create_generators(messages.size() + 1, api_id).
 // message_scalars is working space with one element per message, and
 // scratch has at least signature_scratch_size octets. Both hold secret
-// values during the call, which are wiped before it returns.
+// values during the call, which are wiped before it returns. On failure the
+// signature is all zeros.
 //
 // Fails with key_mismatch if public_key is not SkToPk(secret_key).
 [[nodiscard]] Status sign(Ciphersuite suite, std::span<const std::uint8_t> secret_key,

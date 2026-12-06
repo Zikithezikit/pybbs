@@ -24,3 +24,11 @@ add_executable(core_tests
 target_include_directories(core_tests SYSTEM PRIVATE "${DOCTEST_DIR}")
 target_link_libraries(core_tests PRIVATE pybbs_core pybbs_flags)
 add_test(NAME core_tests COMMAND core_tests)
+
+# The fault tests run against a core whose declassify can make any one check
+# fail (declassify_faults.cpp).
+pybbs_core_with(pybbs_core_faults declassify_faults.cpp)
+add_executable(core_fault_tests main.cpp test_faults.cpp)
+target_include_directories(core_fault_tests SYSTEM PRIVATE "${DOCTEST_DIR}")
+target_link_libraries(core_fault_tests PRIVATE pybbs_core_faults pybbs_flags)
+add_test(NAME core_fault_tests COMMAND core_fault_tests)

@@ -159,9 +159,45 @@ TEST_CASE("calculate_domain checks its inputs") {
   const Octets long_header(max_header_size + 1);
   CHECK(calculate_domain(suite, call.public_key, call.generators, long_header,
                          api_id_of(suite).view(), call.scratch, domain) == Status::limit_exceeded);
+  // The scratch size is not checked up front: every write checks for room.
+  const std::size_t needed = public_key_size + length_prefix_size +
+                             (call.generators.size() * g1_point_size) + api_id_of(suite).size +
+                             length_prefix_size + call.header.size();
+  for (std::size_t size = 0; size < needed; ++size) {
+    CAPTURE(size);
+    CHECK(calculate_domain(suite, call.public_key, call.generators, call.header,
+                           api_id_of(suite).view(), std::span{call.scratch}.first(size),
+                           domain) == Status::buffer_too_small);
+  }
   CHECK(calculate_domain(suite, call.public_key, call.generators, call.header,
-                         api_id_of(suite).view(), std::span{call.scratch}.first(100),
-                         domain) == Status::buffer_too_small);
+                         api_id_of(suite).view(), std::span{call.scratch}.first(needed),
+                         domain) == Status::ok);
+  // The tag is api_id || "H2S_", so an api_id of 255 octets leaves no room.
+  const Octets long_api_id(max_dst_size, 0x41);
+  CHECK(calculate_domain(suite, call.public_key, call.generators, call.header, long_api_id,
+                         call.scratch, domain) == Status::limit_exceeded);
+}
+
+TEST_CASE("sign and verify refuse a value that is not a ciphersuite") {
+  Call call;
+  REQUIRE(call.sign() == Status::ok);
+  CHECK(pybbs::core::sign(unknown_suite, call.secret_key, call.public_key, call.generators,
+                          call.header, call.messages, call.scalars, call.scratch,
+                          call.signature) == Status::internal_error);
+  CHECK(all_zero(std::as_bytes(std::span{call.signature})));
+  REQUIRE(call.sign() == Status::ok);
+  CHECK(pybbs::core::verify(unknown_suite, call.public_key, call.signature, call.generators,
+                            call.header, call.messages, call.scalars,
+                            call.scratch) == Status::internal_error);
+}
+
+TEST_CASE("sign checks the header and the messages against the limits") {
+  Call call;
+  call.header = Octets(max_header_size + 1);
+  CHECK(call.sign() == Status::limit_exceeded);
+  Call many;
+  many.messages = MessageViews(max_messages + 1);
+  CHECK(many.sign() == Status::limit_exceeded);
 }
 
 TEST_CASE("compute_b needs one generator more than messages") {

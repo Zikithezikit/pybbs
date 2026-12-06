@@ -7,19 +7,20 @@
 
 #include <doctest/doctest.h>
 
+#include "core/blst_adapter.hpp"
 #include "core/ciphersuite.hpp"
 #include "core/generators.hpp"
 #include "core/hash.hpp"
 #include "core/limits.hpp"
+#include "support.hpp"
 
 using namespace pybbs::core;
+using namespace pybbs::core::testing;
 
 namespace {
 
 constexpr std::array<Ciphersuite, 2> suites{Ciphersuite::bls12_381_sha_256,
                                             Ciphersuite::bls12_381_shake_256};
-// A value no enumerator has, as a corrupted argument would be.
-constexpr auto unknown_suite = static_cast<Ciphersuite>(7);
 
 constexpr std::array<std::uint8_t, 3> message{'a', 'b', 'c'};
 constexpr std::array<std::uint8_t, 4> short_dst{'t', 'e', 's', 't'};
@@ -55,6 +56,8 @@ TEST_CASE("a tag holds at most 255 octets") {
   CHECK(dst.view().size() == max_dst_size);
   CHECK(dst_append(dst, std::string_view{"a"}) == Status::limit_exceeded);
   CHECK(make_dst(full, "a", dst) == Status::limit_exceeded);
+  const std::array<std::uint8_t, max_dst_size + 1> over{};
+  CHECK(make_dst(over, "", dst) == Status::limit_exceeded);
 
   dst.size = max_dst_size + 1;
   CHECK(dst_append(dst, std::string_view{}) == Status::internal_error);
@@ -96,6 +99,11 @@ TEST_CASE("hash_to_scalar and hash_to_curve_g1 pass errors on") {
   CHECK(hash_to_curve_g1(Ciphersuite::bls12_381_sha_256, message, long_dst, point) ==
         Status::limit_exceeded);
   CHECK(hash_to_curve_g1(unknown_suite, message, short_dst, point) == Status::internal_error);
+  CHECK(hash_to_curve_g1(Ciphersuite::bls12_381_sha_256, message, {}, point) ==
+        Status::invalid_length);
+  // The blst wrapper checks the tag again.
+  CHECK(hash_to_g1_xmd_sha256(message, long_dst, point) == Status::limit_exceeded);
+  CHECK(hash_to_g1_xmd_sha256(message, {}, point) == Status::invalid_length);
 }
 
 TEST_CASE("messages_to_scalars checks counts and sizes") {

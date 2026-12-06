@@ -1,0 +1,96 @@
+# valgrind suppressions for the constant-time test (tests/ctime/ctime.cpp).
+#
+# Each entry names one line of blst v0.3.17 (extern/blst, pinned) where
+# memcheck sees a branch on a value derived from a secret, and says why the
+# branch does not leak. Every one of them takes the same path for every valid
+# input. They are matched by source line, so updating blst breaks them on
+# purpose: each new report has to be read again. The file patterns start
+# with * because Clang records a directory in the debug information and GCC
+# does not.
+
+# blst_p1_mult and blst_p2_mult check that the scalar is below r before they
+# pick the GLV method. pybbs checks every scalar with blst_sk_check before it
+# multiplies, so the check is always true.
+{
+   blst_p1_mult: scalar below r
+   Memcheck:Cond
+   src:*e1.c:524
+}
+{
+   blst_p2_mult: scalar below r
+   Memcheck:Cond
+   src:*e2.c:598
+}
+
+# The compression functions test for the identity. pybbs rejects the
+# identity before it encodes a point, so the test is always false.
+{
+   blst_p1_affine_compress: identity test
+   Memcheck:Cond
+   src:*e1.c:203
+}
+{
+   blst_p2_affine_compress: identity test
+   Memcheck:Cond
+   src:*e2.c:246
+}
+
+# The conversion to affine coordinates skips the inversion when Z is already
+# one. For a point that comes out of a multiplication or an addition with a
+# secret, Z is one only with negligible probability.
+{
+   POINTonE1_to_affine: Z is one
+   Memcheck:Cond
+   src:*e1.c:84
+}
+{
+   POINTonE2_to_affine: Z is one
+   Memcheck:Cond
+   src:*e2.c:121
+}
+
+# reciprocal_fp computes the inverse in constant time, then multiplies back
+# to confirm it and falls back to Fermat's little theorem if the result is
+# wrong. The constant-time inverse is always right, so the fallback is never
+# taken.
+{
+   reciprocal_fp: confirmation of the inverse
+   Memcheck:Cond
+   src:*recip.c:74
+}
+
+# ProofGen decodes the holder's signature, whose point A is secret. The
+# decoder branches on the compression and infinity flags, on x being below p,
+# on x^3 + 4 having a square root, on the error code that results and on x
+# being zero. A valid signature always has the same flags and passes every
+# check, so the path is the same for all of them.
+{
+   POINTonE1_Uncompress_Z: compression flag
+   Memcheck:Cond
+   src:*e1.c:267
+}
+{
+   POINTonE1_Uncompress_Z: infinity flag
+   Memcheck:Cond
+   src:*e1.c:270
+}
+{
+   POINTonE1_Uncompress_Z: error code
+   Memcheck:Cond
+   src:*e1.c:281
+}
+{
+   POINTonE1_Uncompress_BE: x below p
+   Memcheck:Cond
+   src:*e1.c:246
+}
+{
+   POINTonE1_Uncompress_BE: square root exists
+   Memcheck:Cond
+   src:*e1.c:253
+}
+{
+   POINTonE1_Uncompress_Z: x is zero (a branch with GCC)
+   Memcheck:Cond
+   src:*e1.c:290
+}
