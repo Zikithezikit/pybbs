@@ -71,6 +71,24 @@ PYBBS_TEST_HOOKS = "OFF"
 PYBBS_COVERAGE = "OFF"
 PYBBS_SANITIZE = ""
 
+# cibuildwheel builds a cp311 wheel, the abi3 wheel on 3.12 and the
+# free-threaded wheels. It tests the abi3 wheel on every newer CPython.
+[tool.cibuildwheel]
+archs = ["auto64"]
+build-verbosity = 1
+# Each wheel is installed in a new virtualenv and run against the fixtures,
+# which the workflow fetches before cibuildwheel starts. The check of the
+# links in the docs is about the repository, not the wheel, and runs in the
+# gate.
+before-test = "python -m pip install --require-hashes -r {project}/requirements-test.txt"
+test-sources = ["tests", "pyproject.toml", "README.md", "docs", "scripts", "tools"]
+test-command = "python -m pytest --release-build --deselect tests/test_docs.py::test_the_docs_link_to_files_that_exist"
+
+[tool.cibuildwheel.macos.environment]
+# The minimum nanobind's packaging guide gives for full C++17 support.
+# cibuildwheel raises it for the Pythons that need a newer macOS.
+MACOSX_DEPLOYMENT_TARGET = "10.14"
+
 [tool.pytest.ini_options]
 minversion = "9.0"
 testpaths = ["tests"]

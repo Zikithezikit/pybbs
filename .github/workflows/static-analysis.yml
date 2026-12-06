@@ -127,7 +127,7 @@ jobs:
       # build, test and check it.
       - name: Audit the locked requirements
         run: |
-          for lock in requirements-test.txt requirements-dev.txt requirements-audit.txt; do
+          for lock in requirements-test.txt requirements-dev.txt requirements-audit.txt requirements-release.txt; do
             echo "== $lock"
             pip-audit --disable-pip --require-hashes --progress-spinner off -r "$lock"
           done
