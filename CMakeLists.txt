@@ -47,3 +47,7 @@ if(PYBBS_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests/cpp)
 endif()
+
+if(PYBBS_BUILD_ORACLE)
+  add_subdirectory(tests/oracle)
+endif()
