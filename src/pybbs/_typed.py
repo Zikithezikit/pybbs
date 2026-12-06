@@ -174,11 +174,13 @@ class PublicKey(_Frozen):
         of a point of G2 other than the identity.
         """
         check_ciphersuite(ciphersuite)
-        check_bytes("public_key", public_key)
+        # A plain bytes copy is what gets checked and stored, even when the
+        # argument is a subclass of bytes.
+        octets = bytes(check_bytes("public_key", public_key))
         size = _limits.PUBLIC_KEY_SIZE
-        check_size("public_key", public_key, minimum=size, maximum=size)
-        _native.check_public_key(public_key)
-        object.__setattr__(self, "_octets", bytes(public_key))
+        check_size("public_key", octets, minimum=size, maximum=size)
+        _native.check_public_key(octets)
+        object.__setattr__(self, "_octets", octets)
         object.__setattr__(self, "ciphersuite", ciphersuite)
 
     def to_bytes(self) -> bytes:
