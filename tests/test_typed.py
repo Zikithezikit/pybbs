@@ -231,6 +231,22 @@ def test_public_key_refuses_other_types(value: object) -> None:
         PublicKey(value, ciphersuite=SHA)  # type: ignore[arg-type]
 
 
+class _OtherBytes(bytes):
+    """A bytes subclass whose bytes() conversion gives other octets."""
+
+    __slots__ = ()
+
+    def __bytes__(self) -> bytes:
+        return bytes(96)
+
+
+def test_public_key_checks_the_octets_it_keeps() -> None:
+    key = pybbs.sk_to_pk(scalar(5))
+    with pytest.raises(pybbs.InvalidInputError):
+        PublicKey(_OtherBytes(key), ciphersuite=SHA)
+    assert type(PublicKey(key, ciphersuite=SHA).to_bytes()) is bytes
+
+
 def test_the_native_public_key_check() -> None:
     from pybbs import _native  # noqa: PLC0415
 
