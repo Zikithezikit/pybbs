@@ -19,18 +19,16 @@ step() { printf '\n== %s\n' "$1"; }
 cpp_sources() { git ls-files 'src/*.cpp' 'src/*.hpp' 'tests/cpp/*.cpp' 'fuzz/*.cpp' 'fuzz/*.hpp'; }
 tidy_sources() { git ls-files 'src/core/*.cpp' 'src/bindings/*.cpp'; }
 
-# External vectors are never committed. The script exists from the commit
-# that introduces them; older commits are still checked with this file.
-if [ -f scripts/fetch_vectors.py ]; then
-  step "test vectors"
-  python scripts/fetch_vectors.py
-fi
+# External vectors are never committed: fetch them, or check the ones on disk.
+step "test vectors"
+python scripts/fetch_vectors.py
 
 step "configure and build (warnings are errors)"
 cmake -S . -B "$BUILD_DIR" -G Ninja \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DPYBBS_BUILD_PYTHON=ON \
   -DPYBBS_BUILD_TESTS=ON \
+  -DPYBBS_BUILD_ORACLE=ON \
   -DPYBBS_TEST_HOOKS=ON \
   -DPython_EXECUTABLE="$(command -v python)" \
   -Dnanobind_DIR="$(python -m nanobind --cmake_dir)" >/dev/null

@@ -64,8 +64,7 @@ jobs:
       - name: Install the pinned test requirements
         run: python -m pip install --require-hashes -r requirements-test.txt
       - name: Fetch the external test vectors
-        shell: bash
-        run: if [ -f scripts/fetch_vectors.py ]; then python scripts/fetch_vectors.py; fi
+        run: python scripts/fetch_vectors.py
       - name: Build and run the C++ unit tests
         shell: bash
         run: |
@@ -74,5 +73,6 @@ jobs:
           ctest --test-dir build/unit -C Release --output-on-failure
       - name: Build and install the package (test hooks on)
         run: python -m pip install --no-build-isolation --no-deps --config-settings=cmake.define.PYBBS_TEST_HOOKS=ON .
+      # libbbs, the oracle, is built and compared in the gate job only.
       - name: pytest
-        run: python -m pytest
+        run: python -m pytest -m "not oracle"
