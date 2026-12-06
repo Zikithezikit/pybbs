@@ -185,6 +185,15 @@ The build and test tools are pinned by hash, blst by release and commit, and
 the GitHub Actions by commit. A daily workflow runs zizmor over the
 workflows and pip-audit over the locked tools.
 
+Releases are built by GitHub Actions from a tag and uploaded to PyPI with
+Trusted Publishing, so no upload token is stored anywhere. Every file on the
+GitHub release has a build provenance attestation, and every file on PyPI a
+PEP 740 attestation. To check a downloaded file:
+
+```sh
+gh attestation verify pybbs-1.0.0.tar.gz --repo Zikithezikit/pybbs
+```
+
 ## Cost at the limits
 
 pybbs refuses a call over its limits before it does any work: at most

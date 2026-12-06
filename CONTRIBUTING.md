@@ -101,6 +101,27 @@ Development happens on `dev`. `main` holds releases.
 - Add a line under "Unreleased" in `CHANGELOG.md` for anything a user can
   notice.
 
+## Releases
+
+`.github/workflows/release.yml` runs on a `v*` tag. It builds the wheels and
+the sdist with `.github/workflows/wheels.yml`, the same workflow CI runs on
+every change, and creates a GitHub release with the files, `SHA256SUMS` and
+build provenance attestations. A tag such as `v1.2.3` then publishes to PyPI.
+A pre-release tag such as `v1.2.3rc1` publishes to TestPyPI only. Both use
+Trusted Publishing from the `pypi` and `testpypi` environments, which only
+`v*` tags can deploy to.
+
+To release:
+
+1. On `dev`, set the version in `src/pybbs/_version.py`. For a final
+   release, rename "Unreleased" in `CHANGELOG.md` to `[1.2.3] - YYYY-MM-DD`.
+   That section becomes the release notes.
+2. Bring `main` up to `dev` once CI has passed on `dev`.
+3. Tag `main` with `v` and the version, and push the tag.
+
+The workflow stops if the tag and the package version differ, or if a final
+release has no section in `CHANGELOG.md`.
+
 ## Test vectors
 
 External vectors are never committed. `scripts/fetch_vectors.py` downloads
