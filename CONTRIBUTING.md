@@ -106,10 +106,10 @@ Development happens on `dev`. `main` holds releases.
 `.github/workflows/release.yml` runs on a `v*` tag. It builds the wheels and
 the sdist with `.github/workflows/wheels.yml`, the same workflow CI runs on
 every change, and creates a GitHub release with the files, `SHA256SUMS` and
-build provenance attestations. A tag such as `v1.2.3` then publishes to PyPI.
-A pre-release tag such as `v1.2.3rc1` publishes to TestPyPI only. Both use
-Trusted Publishing from the `pypi` and `testpypi` environments, which only
-`v*` tags can deploy to.
+build provenance attestations. A tag such as `v1.2.3` then publishes to PyPI
+with Trusted Publishing, from the `pypi` environment, which only `v*` tags
+can deploy to. A pre-release tag such as `v1.2.3rc1` stops at the GitHub
+pre-release.
 
 To release:
 
