@@ -27,8 +27,6 @@ pybbs needs CPython 3.11 or newer and has no runtime dependencies. The
 free-threaded build of CPython is supported. Building from source needs a
 C++20 compiler and CMake 3.26 or newer.
 
-The first release, 1.0.0, is in preparation.
-
 ## Quickstart
 
 ```python
