@@ -1,0 +1,102 @@
+name: Release check
+
+# Run by hand after a release. Installs the release from PyPI on every
+# runner the wheels are built on, runs the test suite of its tag against it,
+# and checks every file on PyPI against the GitHub release and both of its
+# attestations.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version on PyPI, for example 1.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ inputs.version }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: install (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025, windows-11-arm]
+        python: ['3.11', '3.15', '3.15t']
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ inputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Create the virtualenv
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          if [ -d "$RUNNER_TEMP/venv/Scripts" ]; then BIN=Scripts; else BIN=bin; fi
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/venv/$BIN" >> "$GITHUB_PATH"
+      - name: Install pybbs from PyPI
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python -m pip install --require-hashes -r requirements-test.txt
+          python -m pip install --no-cache-dir --only-binary pybbs "pybbs==$VERSION"
+          python -c "import sys, pybbs; print(pybbs.__file__); sys.exit(pybbs.__version__ != sys.argv[1])" "$VERSION"
+      - name: Fetch the external test vectors
+        run: python scripts/fetch_vectors.py
+      - name: pytest
+        run: python -m pytest --release-build
+
+  attestations:
+    name: files and attestations on PyPI
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read # to fetch the build provenance attestations
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Install pypi-attestations
+        run: python -m pip install --require-hashes -r requirements-release.txt
+      - name: Download every file of the release from PyPI and its SHA256SUMS from GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir dist
+          curl -fsSL "https://pypi.org/pypi/pybbs/$VERSION/json" \
+            | python -c 'import json, sys; print("\n".join(u["url"] for u in json.load(sys.stdin)["urls"]))' \
+            > urls.txt
+          (cd dist && xargs -n 1 curl -fsSLO < ../urls.txt)
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+          ls dist
+      - name: Check that PyPI has exactly the files of the GitHub release
+        run: |
+          (cd dist && sha256sum --check --strict ../SHA256SUMS)
+          [ "$(ls dist | wc -l)" -eq "$(wc -l < SHA256SUMS)" ]
+      - name: Verify the PEP 740 attestations on PyPI
+        run: |
+          for file in dist/*; do
+            pypi-attestations verify pypi --repository "https://github.com/$GITHUB_REPOSITORY" "pypi:$(basename "$file")"
+          done
+      - name: Verify the build provenance attestations on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in dist/*; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY"
+          done

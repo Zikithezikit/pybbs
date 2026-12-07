@@ -187,10 +187,12 @@ workflows and pip-audit over the locked tools.
 Releases are built by GitHub Actions from a tag and uploaded to PyPI with
 Trusted Publishing, so no upload token is stored anywhere. Every file on the
 GitHub release has a build provenance attestation, and every file on PyPI a
-PEP 740 attestation. To check a downloaded file:
+PEP 740 attestation. To check a downloaded file against the first, or a file
+on PyPI against the second:
 
 ```sh
 gh attestation verify pybbs-1.0.0.tar.gz --repo Zikithezikit/pybbs
+pypi-attestations verify pypi --repository https://github.com/Zikithezikit/pybbs pypi:pybbs-1.0.0.tar.gz
 ```
 
 ## Cost at the limits

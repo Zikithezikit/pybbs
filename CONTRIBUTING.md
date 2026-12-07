@@ -118,6 +118,10 @@ To release:
    That section becomes the release notes.
 2. Bring `main` up to `dev` once CI has passed on `dev`.
 3. Tag `main` with `v` and the version, and push the tag.
+4. Once the release is on PyPI, run the "Release check" workflow
+   (`.github/workflows/release-check.yml`) with the version. It installs the
+   release from PyPI on every platform, runs the tests of its tag, and checks
+   each file on PyPI against `SHA256SUMS` and both attestations.
 
 The workflow stops if the tag and the package version differ, or if a final
 release has no section in `CHANGELOG.md`.
