@@ -5,8 +5,7 @@ accordingly.
 
 ## Supported versions
 
-There is no release yet. Once 1.0.0 is out, the latest 1.x release is the
-supported one.
+The latest 1.x release gets security fixes. Older releases do not.
 
 ## Reporting a vulnerability
 
