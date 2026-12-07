@@ -1,8 +1,8 @@
 name: Release
 
-# A tag v1.2.3 publishes to PyPI. A pre-release tag such as v1.2.3rc1
-# publishes to TestPyPI only, to rehearse a release. Both get a GitHub
-# release with the files, SHA256SUMS and build provenance attestations.
+# Every v* tag gets a GitHub release with the files, SHA256SUMS and build
+# provenance attestations. A final tag such as v1.2.3 then publishes to PyPI.
+# A pre-release tag such as v1.2.3rc1 stops at a GitHub pre-release.
 on:
   push:
     tags:
@@ -67,13 +67,17 @@ jobs:
         run: |
           version=${TAG#v}
           if [ "$PRERELEASE" = true ]; then
-            echo "Release candidate for testing the release pipeline. It is published to TestPyPI only." > notes.md
+            echo "Pre-release for testing. It is not published to PyPI." > notes.md
             flags=(--prerelease)
           else
+            # The version's section, up to the next heading or the link
+            # definitions, with each wrapped list item joined into one line.
             awk -v heading="## [$version]" '
               index($0, heading) == 1 { found = 1; next }
-              found && /^## / { exit }
-              found { print }
+              found && (/^## / || /^\[[^]]*\]: /) { exit }
+              found && /^  [^ ]/ { sub(/^ +/, " "); line = line $0; next }
+              found { if (started) print line; line = $0; started = 1 }
+              END { if (started) print line }
             ' CHANGELOG.md > notes.md
             if [ ! -s notes.md ]; then
               echo "CHANGELOG.md has no section for $version." >&2
@@ -85,30 +89,9 @@ jobs:
             --title "pybbs $version" --notes-file notes.md "${flags[@]}" \
             dist/* SHA256SUMS
 
-  # Trusted Publishing: no stored token. The publisher on test.pypi.org and on
-  # pypi.org names this workflow file and the job's environment. Only v* tags
-  # may deploy to either environment. The action uploads a PEP 740
-  # attestation with every file.
-  testpypi:
-    name: Publish to TestPyPI
-    needs: github-release
-    if: needs.github-release.outputs.prerelease == 'true'
-    runs-on: ubuntu-24.04
-    environment:
-      name: testpypi
-      url: https://test.pypi.org/project/pybbs/
-    permissions:
-      id-token: write # exchanged for a short-lived upload token
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: dist-*
-          path: dist
-          merge-multiple: true
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-        with:
-          repository-url: https://test.pypi.org/legacy/
-
+  # Trusted Publishing: no stored token. The publisher on pypi.org names this
+  # workflow file and the pypi environment, which only v* tags may deploy
+  # to. The action uploads a PEP 740 attestation with every file.
   pypi:
     name: Publish to PyPI
     needs: github-release
