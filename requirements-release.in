@@ -1,8 +1,10 @@
-# Builds the sdist in .github/workflows/wheels.yml. Kept apart from
-# requirements-dev.txt so that the release jobs install only what they use.
+# The release tools: build for the sdist in .github/workflows/wheels.yml, and
+# pypi-attestations for the attestation check in release-check.yml. Kept apart
+# from requirements-dev.txt so that these jobs install only what they use.
 # After editing, regenerate the lock with:
 #
 #   uv pip compile --generate-hashes --universal --python-version 3.11 \
 #       requirements-release.in -o requirements-release.txt
 
 build==1.6.1
+pypi-attestations==0.0.32
