@@ -10,7 +10,7 @@ hardware for numbers you can plan with.
   `intel_pstate` driver with the `powersave` governor. Nothing else was
   running.
 - Linux 7.0.0, glibc 2.43, CPython 3.14.4 (the build with the GIL).
-- pybbs 1.0.0.dev0 at commit `1c67d52`, built with `pip install .` (CMake
+- pybbs 1.0.0.dev0 at commit `b4365b9`, built with `pip install .` (CMake
   Release, GCC 15.2, `-O3`).
 - libbbs at commit `a584c13`, built from the same tree with CMake Release,
   GCC 15.2 and `-O3`, against the same blst, and called through the ctypes
